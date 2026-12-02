@@ -261,14 +261,14 @@ table.ses td.vacia { background: var(--low-bg); color: var(--low-ink); font-weig
 table.ses td.doble { background: var(--low-ink); color: var(--surface); }
 table.ses .mes-n { box-shadow: inset 2px 0 0 var(--muted); }
 .tm { display: grid; gap: 6px; }
-.tm-row { display: grid; grid-template-columns: minmax(78px, 0.8fr) minmax(128px, 1.1fr) minmax(130px, 1.2fr) minmax(130px, 1.2fr) minmax(118px, 1fr) minmax(118px, 1fr) 104px auto; gap: 6px; align-items: center; }
+.tm-row { display: grid; grid-template-columns: minmax(70px, 0.7fr) minmax(120px, 1.05fr) minmax(120px, 1.1fr) minmax(120px, 1.1fr) minmax(64px, 0.55fr) minmax(112px, 1fr) minmax(112px, 1fr) 100px auto; gap: 6px; align-items: center; }
 .tm-cab { font-size: 12px; color: var(--muted); font-family: var(--f-display); font-weight: 600; }
 .tm-c { display: grid; gap: 2px; min-width: 0; }
 .tm-c select, .tm-c input { width: 100%; }
 .tm-l { display: none; font-size: 11.5px; color: var(--muted); }
 .tm-ses { font-size: 12.5px; color: var(--muted); }
 .tm-aviso { grid-column: 1 / -1; font-size: 12.5px; color: var(--low-ink); background: var(--low-bg); border-radius: 4px; padding: 4px 8px; }
-@media (max-width: 1000px) {
+@media (max-width: 1100px) {
   .tm-cab { display: none; }
   .tm-row { grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
   .tm-l { display: block; }
@@ -522,3 +522,31 @@ span.pill { cursor: default; }
 .vacio { text-align: left; padding: 26px; display: grid; gap: 12px; justify-items: start; }
 .vacio ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
 @media (prefers-reduced-motion: no-preference) { .drawer { animation: entra 0.18s ease-out; } @keyframes entra { from { transform: translateX(16px); opacity: 0.6; } } }
+
+/* Partes de guardia */
+.partes { display: grid; gap: 18px; }
+.pasos { margin: 0; padding-left: 22px; display: grid; gap: 4px; color: var(--muted); }
+.pasos li::marker { color: var(--accent); font-weight: 700; }
+.soltar { display: grid; gap: 4px; justify-items: center; text-align: center; padding: 26px 16px; border: 2px dashed var(--line); border-radius: var(--r); background: var(--surface-2); cursor: pointer; font-family: var(--f-display); }
+.soltar:hover, .soltar.encima { border-color: var(--accent); background: var(--accent-soft); }
+.soltar b { font-weight: 600; font-size: 16px; color: var(--accent); }
+.aviso-panel { border-color: var(--aviso-suave); }
+.sobran { display: grid; gap: 6px; }
+.sobra { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; border-radius: 10px; background: var(--surface-2); font-size: 14px; }
+.sobra .pill { padding: 2px 10px; font-size: 12.5px; }
+details.parte { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; background: var(--surface); }
+details.parte + details.parte { margin-top: 8px; }
+details.parte > summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; list-style-position: inside; }
+.parte-nombre { flex: 1; min-width: 200px; font-family: var(--f-display); }
+.parte-nombre b { font-weight: 600; }
+details.parte .aviso { margin-top: 8px; }
+.cambios-tabla { overflow-x: auto; margin-top: 10px; }
+table.cambios { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+table.cambios th { text-align: left; font-family: var(--f-display); font-weight: 500; font-size: 12.5px; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); }
+table.cambios td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.cambios td.antes { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--low-ink) 50%, transparent); }
+table.cambios td.despues { font-weight: 600; }
+.nombres-parte { display: grid; gap: 6px; }
+.np-fila { display: grid; grid-template-columns: 120px minmax(0, 1.2fr) minmax(0, 1fr); gap: 8px; align-items: center; }
+.np-app { font-family: var(--f-display); font-weight: 500; }
+@media (max-width: 640px) { .np-fila { grid-template-columns: 1fr; } }

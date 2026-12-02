@@ -596,7 +596,7 @@ if (!P) {
 const { html, render, useState, useEffect, useMemo, useRef } = P;
 
 function useRuta() {
-  const leer = () => { const h = (location.hash || "").replace("#", ""); return ["plan", "avisos", "grupos", "profesorado", "calendario", "centro", "copias"].includes(h) ? h : "profesorado"; };
+  const leer = () => { const h = (location.hash || "").replace("#", ""); return ["plan", "avisos", "grupos", "profesorado", "calendario", "centro", "copias", "partes"].includes(h) ? h : "profesorado"; };
   const [r, setR] = useState(leer());
   useEffect(() => { const f = () => setR(leer()); window.addEventListener("hashchange", f); return () => window.removeEventListener("hashchange", f); }, []);
   return r;
@@ -649,6 +649,7 @@ function App() {
   else if (ruta === "calendario") vista = html`<${Calendario} ...${ctx} />`;
   else if (ruta === "centro") vista = html`<${HorarioCentro} ...${ctx} />`;
   else if (ruta === "copias") vista = html`<${Copia} ...${ctx} />`;
+  else if (ruta === "partes") vista = html`<${Partes} ...${ctx} />`;
   else vista = html`<${Profesorado} ...${ctx} />`;
   const esConfig = ["grupos", "calendario", "centro", "copias"].includes(ruta);
 
@@ -664,7 +665,7 @@ function App() {
       <div class=${"estado-guardado " + est[0]} role="status"><span class="punto"></span>${est[1]}</div>
       ${S.usuario && html`<div class="cuenta-usr"><span title=${S.usuario.nombre}>${S.usuario.correo}</span><button class="btn mini" onClick=${salir}>Salir</button></div>`}
       <nav class="tabs" aria-label="Secciones">
-        ${[["profesorado", "Horarios"], ["plan", "Resumen"], ["avisos", "Avisos"], ["grupos", "Configuración"]].map(([k, t]) =>
+        ${[["profesorado", "Horarios"], ["partes", "Partes"], ["plan", "Resumen"], ["avisos", "Avisos"], ["grupos", "Configuración"]].map(([k, t]) =>
           html`<a href=${"#" + k} aria-current=${(k === "grupos" ? esConfig : ruta === k) ? "page" : undefined}>${t}${k === "avisos" && pendientesHoy > 0 ? html`<span class="cuenta" title="Profesores por debajo del mínimo en las próximas 4 semanas">${pendientesHoy}</span>` : ""}</a>`)}
       </nav>
     </div></header>
@@ -942,6 +943,7 @@ function Grupo({ g, D, R, abierto, toggle }) {
     ${abierto && html`<div class="grupo-body">
       <div class="fila">
         <label class="campo" style="flex:1;min-width:220px">Nombre del grupo<input type="text" id=${"gn-" + g.id} value=${g.nombre || ""} onInput=${e => ed(x => { x.nombre = e.target.value; })} /></label>
+        <label class="campo" style="min-width:200px">Nombre en el parte de guardia<input type="text" id=${"gnp-" + g.id} value=${g.nombreParte || ""} placeholder=${NOMBRES_PARTE_GRUPO[g.id] || "Ej. 1º PELUQUERÍA"} onInput=${e => ed(x => { x.nombreParte = e.target.value; })} /></label>
         <div class="campo"><span>Día(s) de clase</span>
           <div class="dias-btn">${DIAS.map((d, i) => { const on = (g.dias || []).includes(i); return html`<button class=${"dia-b" + (on ? " on" : "")} aria-pressed=${on} title=${DIAS_L[i]} onClick=${() => toggleDia(i)}>${d}</button>`; })}</div></div>
       </div>
@@ -1057,7 +1059,7 @@ function TablaModulos({ g, D, R, ed }) {
     <div class="fila centro"><h3>Módulos</h3><span class="espacio"></span>
       ${mods.length > 1 && html`<button class="btn mini" onClick=${ordenar}>Ordenar por franja y fecha</button>`}</div>
     <div class="tm">
-      ${mods.length > 0 && html`<div class="tm-row tm-cab" aria-hidden="true"><span>Módulo</span><span>Franja</span><span>Docente</span><span>Desdoble</span><span>Desde</span><span>Hasta</span><span>Sesiones</span><span></span></div>`}
+      ${mods.length > 0 && html`<div class="tm-row tm-cab" aria-hidden="true"><span>Módulo</span><span>Franja</span><span>Docente</span><span>Desdoble</span><span>Aula</span><span>Desde</span><span>Hasta</span><span>Sesiones</span><span></span></div>`}
       ${mods.map(m => {
         const i = R.modInfo[m.id] || {};
         const avisos = [];
@@ -1072,6 +1074,7 @@ function TablaModulos({ g, D, R, ed }) {
             ${opcFranja.map(o => html`<option value=${o.v}>${o.t}</option>`)}</select></label>
           <label class="tm-c"><span class="tm-l">Docente</span><select id=${"mp-" + m.id} value=${valDoc(m.profesorId)} onChange=${e => set(m.id, "profesorId", e.target.value)}>${opcDoc("Sin docente", "")}</select></label>
           <label class="tm-c"><span class="tm-l">Desdoble</span><select id=${"mq-" + m.id} value=${valDoc(m.profesorId2)} onChange=${e => set(m.id, "profesorId2", e.target.value)}>${opcDoc("Sin desdoble", "")}</select></label>
+          <label class="tm-c"><span class="tm-l">Aula</span><input type="text" id=${"ma-" + m.id} value=${m.aula || ""} placeholder="Aula" title="Aula como aparece en el parte (en desdobles: ATECA / 1)" onInput=${e => set(m.id, "aula", e.target.value)} /></label>
           <label class="tm-c"><span class="tm-l">Desde</span><${SelSesion} id=${"md-" + m.id} label="Desde" ses=${ses} value=${m.desde} onChange=${v => set(m.id, "desde", v)} /></label>
           <label class="tm-c"><span class="tm-l">Hasta</span><${SelSesion} id=${"mh-" + m.id} label="Hasta" ses=${ses} min=${m.desde} value=${m.hasta} onChange=${v => set(m.id, "hasta", v)} /></label>
           <span class="tm-c tm-ses num">${i.sesiones || 0} ses · ${fh(i.horas || 0)} h</span>
@@ -1253,6 +1256,7 @@ function HorarioProf({ p, D, R, wHoy, semFoco }) {
     <section class="doc-cab">
       ${editando ? html`<div class="doc-edit">
           <label class="campo" style="flex:1;min-width:180px">Nombre<input type="text" id=${"pn-" + p.id} value=${p.nombre} onInput=${e => editar("profesores", p.id, x => { x.nombre = e.target.value; })} /></label>
+          <label class="campo" style="flex:1;min-width:200px">Nombre en el parte de guardia<input type="text" id=${"pnp-" + p.id} value=${p.nombreParte || ""} placeholder=${(p.nombre || "").toUpperCase()} onInput=${e => editar("profesores", p.id, x => { x.nombreParte = e.target.value; })} /></label>
           <label class="campo">Mínimo de horas por semana<input type="number" id=${"pm-" + p.id} min="0" step="0.5" value=${p.minimo} placeholder="Ej. 24" style="width:150px" onInput=${e => editar("profesores", p.id, x => { x.minimo = e.target.value === "" ? "" : +e.target.value; })} /></label>
           <button class="btn primario" onClick=${() => setEditando(false)}>Listo</button>
           <${Confirmar} etiqueta="Eliminar docente" pregunta="Sí, eliminar" onSi=${() => setDoc("profesores", p.id, null, 0)} />
@@ -1519,6 +1523,544 @@ function Copia({ D }) {
       <${Confirmar} etiqueta="Borrar grupos, docentes y horas" pregunta="Sí, borrar todo" onSi=${borrarTodo} />
     </div>
     <p class="muted small">«Importar copia» sustituye todos los datos actuales. «Importar solo calendario y horario del centro» trae de la copia las fechas del curso, los festivos y las sesiones del centro, sin tocar lo demás.${msg ? " " : ""}<b>${msg}</b></p>
+  </div>`;
+}
+
+// ===== Partes de guardia: leer y corregir los .docx / .odt del centro =====
+// Solo se tocan: la fecha, las celdas del turno de noche de los grupos de la app y, en las filas
+// GUARDIA / PERMANENCIA, los nombres del profesorado de la app. Todo lo demás queda igual.
+const NOMBRES_PARTE_GRUPO = {
+  "g-1-gm-estetica": "1º ESTÉTICA Y BELLEZA", "g-2-gm-estetica": "2º ESTÉTICA Y BELLEZA",
+  "g-1-gm-peluqueria": "1º PELUQUERÍA", "g-2-gm-peluqueria": "2º PELUQUERÍA",
+  "g-1-gm-confeccion": "1º CONFECCIÓN", "g-2-gm-confeccion": "2º CONFECCIÓN",
+  "g-1-gs-estetica": "1ºESTÉTICA INTEGRAL", "g-2-gs-estetica": "2ºESTÉTICA INTEGRAL",
+};
+const FILAS_OCUPACION = { GUARDIA: "Guardia", PERMANENCIA: "OC" };
+const DIAS_PARTE = { LUNES: 0, MARTES: 1, MIERCOLES: 2, JUEVES: 3, VIERNES: 4 };
+const RE_HORA = /(\d{1,2})[:.](\d{2})\d*\s*[-–—]\s*(\d{1,2})[:.](\d{2})/;
+const RE_FECHA = /(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/;
+const GUION_CELDA = "---------------------------", GUION_AULA = "-----";
+const NS_W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const NS_T = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+const NS_X = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+
+const claveTxt = s => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase()
+  .replace(/M\s*\.?\s*ª/g, "MA").replace(/[^A-Z0-9]/g, "");
+const hhmm = (h, m) => String(+h).padStart(2, "0") + ":" + m;
+const fechaParte = iso => iso.slice(8, 10) + "-" + iso.slice(5, 7) + "-" + iso.slice(0, 4);
+const esGuion = l => /^[-–—\s]+$/.test(l);
+const hijos = (el, nombres) => Array.from(el.childNodes).filter(n => n.nodeType === 1 && nombres.includes(n.localName));
+const nombreEnParte = p => (p.nombreParte || "").trim() || (p.nombre || "").toUpperCase();
+const clavesDocente = p => {
+  const out = new Set();
+  for (const n of [p.nombreParte, ...(p.otrosNombres || [])]) {
+    const k = claveTxt(n); if (k.length >= 3) out.add(k);
+    for (const parte of (n || "").split(/[()]/)) { const kp = claveTxt(parte); if (kp.length >= 8) out.add(kp); }
+  }
+  return [...out];
+};
+// Código del módulo como en el parte: «Opt (EIC)» se escribe y se compara como «EIC»
+const codigoParte = s => (s || "").replace(/^\s*opt\.?\s*/i, "").replace(/^\((.*)\)$/, "$1").trim();
+const claveModulo = s => claveTxt(codigoParte(s));
+const nombreGrupoParte = g => (g.nombreParte || "").trim() || NOMBRES_PARTE_GRUPO[g.id] || "";
+
+// Docentes de la app a los que corresponde un texto del parte (por su nombre en el parte o sus otros nombres)
+function duenoEntrada(texto, profesores) {
+  const k = claveTxt(texto);
+  let mejor = null, largo = 0;
+  for (const p of profesores) for (const c of clavesDocente(p)) {
+    const ok = c.length >= 8 ? k.includes(c) : k === c;
+    if (ok && c.length > largo) { mejor = p; largo = c.length; }
+  }
+  return mejor;
+}
+// Agrupa las líneas de una celda en nombres: una línea que empieza por «(» completa la anterior
+function agruparNombres(lineas) {
+  const out = [];
+  for (const l of lineas) {
+    const t = (l || "").trim();
+    if (!t || esGuion(t)) continue;
+    if (t.startsWith("(") && out.length) { const u = out[out.length - 1]; u.texto += " " + t; u.lineas.push(t); }
+    else out.push({ texto: t, lineas: [t] });
+  }
+  return out;
+}
+
+// ----- Lectura de los documentos (Word .docx y OpenDocument .odt) -----
+function adaptadorDocx(doc) {
+  const parrafos = c => hijos(c, ["p"]);
+  const textoW = n => {
+    let s = "";
+    for (const ch of n.childNodes) {
+      if (ch.nodeType !== 1) continue;
+      const ln = ch.localName;
+      if (ln === "t") s += ch.textContent;
+      else if (ln === "br" || ln === "cr") s += "\n";
+      else if (ln === "tab") s += " ";
+      else if (ln !== "pPr" && ln !== "rPr" && ln !== "delText" && ln !== "instrText") s += textoW(ch);
+    }
+    return s;
+  };
+  return {
+    tablas: () => Array.from(doc.getElementsByTagNameNS(NS_W, "tbl")).map(t => ({ el: t, filas: hijos(t, ["tr"]).map(tr => hijos(tr, ["tc"])) })),
+    lineas: c => parrafos(c).flatMap(p => textoW(p).split("\n")).map(s => s.trim()),
+    texto: el => Array.from(el.getElementsByTagNameNS(NS_W, "t")).map(t => t.textContent).join(" "),
+    cubierta: () => false,
+    escribir: (c, lineas) => {
+      const ps = parrafos(c);
+      const base = ps[0];
+      const pPr = base ? hijos(base, ["pPr"])[0] : null;
+      const r0 = base ? base.getElementsByTagNameNS(NS_W, "r")[0] : null;
+      const rPr = r0 ? hijos(r0, ["rPr"])[0] : null;
+      ps.forEach(p => c.removeChild(p));
+      for (const linea of (lineas.length ? lineas : [""])) {
+        const p = doc.createElementNS(NS_W, "w:p");
+        if (pPr) p.appendChild(pPr.cloneNode(true));
+        const r = doc.createElementNS(NS_W, "w:r");
+        if (rPr) r.appendChild(rPr.cloneNode(true));
+        const t = doc.createElementNS(NS_W, "w:t");
+        t.setAttributeNS("http://www.w3.org/XML/1998/namespace", "xml:space", "preserve");
+        t.textContent = linea;
+        r.appendChild(t); p.appendChild(r); c.appendChild(p);
+      }
+    },
+  };
+}
+function adaptadorOdt(doc) {
+  const filas = t => {
+    const out = [];
+    for (const ch of hijos(t, ["table-row", "table-header-rows", "table-rows", "table-row-group"])) {
+      if (ch.localName === "table-row") out.push(ch); else out.push(...hijos(ch, ["table-row"]));
+    }
+    return out;
+  };
+  const celdas = tr => {
+    const out = [];
+    for (const c of hijos(tr, ["table-cell", "covered-table-cell"])) {
+      const n = Math.min(+(c.getAttributeNS(NS_T, "number-columns-repeated") || 1), 60);
+      for (let i = 0; i < n; i++) out.push(c);
+    }
+    return out;
+  };
+  const parrafos = c => hijos(c, ["p", "h"]);
+  const textoNodo = n => {
+    let s = "";
+    for (const ch of n.childNodes) {
+      if (ch.nodeType === 3) s += ch.nodeValue;
+      else if (ch.nodeType === 1) {
+        if (ch.localName === "line-break") s += "\n";
+        else if (ch.localName === "s") s += " ".repeat(+(ch.getAttributeNS(NS_X, "c") || 1));
+        else if (ch.localName === "tab") s += " ";
+        else if (ch.localName !== "note" && ch.localName !== "annotation") s += textoNodo(ch);
+      }
+    }
+    return s;
+  };
+  return {
+    tablas: () => Array.from(doc.getElementsByTagNameNS(NS_T, "table")).map(t => ({ el: t, filas: filas(t).map(celdas) })),
+    lineas: c => parrafos(c).flatMap(p => textoNodo(p).split("\n")).map(s => s.trim()),
+    texto: el => el.textContent,
+    cubierta: c => c.localName === "covered-table-cell",
+    escribir: (c, lineas) => {
+      const ps = parrafos(c);
+      const base = ps.find(p => p.localName === "p") || null;
+      const span = base ? base.getElementsByTagNameNS(NS_X, "span")[0] : null;
+      ps.forEach(p => c.removeChild(p));
+      for (const linea of (lineas.length ? lineas : [""])) {
+        const p = base ? base.cloneNode(false) : doc.createElementNS(NS_X, "text:p");
+        if (span) { const sp = span.cloneNode(false); sp.textContent = linea; p.appendChild(sp); }
+        else p.textContent = linea;
+        c.appendChild(p);
+      }
+    },
+  };
+}
+async function abrirParte(file) {
+  if (!window.JSZip) throw new Error("No se pudo cargar el lector de documentos. Recarga la página.");
+  const zip = await JSZip.loadAsync(await file.arrayBuffer());
+  const esOdt = !!zip.file("content.xml") && !zip.file("word/document.xml");
+  const ruta = esOdt ? "content.xml" : "word/document.xml";
+  if (!zip.file(ruta)) throw new Error("No es un documento .docx ni .odt.");
+  const doc = new DOMParser().parseFromString(await zip.file(ruta).async("string"), "application/xml");
+  if (doc.getElementsByTagName("parsererror").length) throw new Error("El documento está dañado o no se puede leer.");
+  return { nombre: file.name, tipo: esOdt ? "odt" : "docx", zip, ruta, doc, ...(esOdt ? adaptadorOdt(doc) : adaptadorDocx(doc)) };
+}
+async function guardarParte(P) {
+  let xml = new XMLSerializer().serializeToString(P.doc);
+  if (!xml.startsWith("<?xml")) xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' + xml;
+  P.zip.file(P.ruta, xml);
+  if (P.tipo === "odt" && P.zip.file("mimetype")) P.zip.file("mimetype", await P.zip.file("mimetype").async("string"), { compression: "STORE" });
+  return P.zip.generateAsync({ type: "blob", compression: "DEFLATE",
+    mimeType: P.tipo === "odt" ? "application/vnd.oasis.opendocument.text" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+}
+
+// Tablas con cabecera «LECTIVAS»: turno, columnas de hora y filas de datos
+function estructuraParte(P) {
+  const out = [];
+  for (const tb of P.tablas()) {
+    const h = tb.filas.findIndex(f => f.length && claveTxt(P.lineas(f[0]).join(" ")) === "LECTIVAS");
+    if (h < 0) continue;
+    const t = claveTxt(P.texto(tb.el));
+    const turno = t.includes("TURNODENOCHE") ? "noche" : t.includes("TURNODETARDE") ? "tarde" : t.includes("TURNODEMANANA") ? "manana" : "";
+    const cols = [];
+    tb.filas[h].forEach((c, j) => {
+      if (P.cubierta(c) || (j > 0 && tb.filas[h][j - 1] === c)) return;
+      const m = P.lineas(c).join(" ").match(RE_HORA);
+      if (m) cols.push({ j, ini: hhmm(m[1], m[2]), fin: hhmm(m[3], m[4]) });
+    });
+    out.push({ turno, filas: tb.filas.slice(h + 1), cols });
+  }
+  return out;
+}
+const celdaAulaDe = (P, fila, j) => { for (let k = j - 1; k > 0; k--) if (!P.cubierta(fila[k]) && fila[k] !== fila[j]) return fila[k]; return null; };
+function diaYFechaDelParte(P) {
+  const t = claveTxt(P.doc.documentElement.textContent);
+  const m = t.match(/DIA(LUNES|MARTES|MIERCOLES|JUEVES|VIERNES)/) || claveTxt(P.nombre).match(/(LUNES|MARTES|MIERCOLES|JUEVES|VIERNES)/);
+  const f = (P.doc.documentElement.textContent || "").match(/FECHA\s*:?\s*(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/i);
+  const fecha = f ? (f[3].length === 2 ? "20" + f[3] : f[3]) + "-" + f[2].padStart(2, "0") + "-" + f[1].padStart(2, "0") : null;
+  return { dia: m ? DIAS_PARTE[m[1]] : null, fecha };
+}
+// Módulo que da un grupo en una fecha y una hora del parte
+function moduloEnParte(g, R, fecha, dia, col) {
+  if (!(g.dias || []).includes(dia)) return null;
+  const frs = R.franjas[g.id] || [];
+  return (g.modulos || []).find(m => m.desde && m.desde <= fecha && fecha <= (m.hasta || m.desde) &&
+    (m.franjas || []).some(fid => { const f = frs.find(x => x.id === fid); return f && aMin(f.ini) <= aMin(col.ini) + 5 && aMin(f.fin) >= aMin(col.fin) - 5; })) || null;
+}
+const aulaPrevia = (g, m) => {
+  const prev = (g.modulos || []).filter(x => x.id !== m.id && x.aula && (x.hasta || "") < (m.desde || "") && (x.franjas || []).some(f => (m.franjas || []).includes(f)))
+    .sort((a, b) => (b.hasta || "").localeCompare(a.hasta || ""))[0];
+  return prev ? prev.aula : "";
+};
+// Reparte dos nombres del parte entre los dos docentes de un desdoble comparando palabras
+function repartirNombres(docs, nombres) {
+  const pal = s => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().split(/[^A-Z]+/).filter(w => w.length >= 3);
+  const puntos = (p, n) => { const pn = pal(n); return pal(p.nombre).filter(w => pn.some(x => x.startsWith(w) || w.startsWith(x))).length; };
+  const a = puntos(docs[0], nombres[0]) + puntos(docs[1], nombres[1]), b = puntos(docs[0], nombres[1]) + puntos(docs[1], nombres[0]);
+  if (a > b) return [nombres[0], nombres[1]];
+  if (b > a) return [nombres[1], nombres[0]];
+  return null;
+}
+
+// Entre varios nombres, el que mejor encaja con el docente de la app (o ninguno si hay duda)
+function elegirNombre(p, nombres) {
+  const pal = s => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().split(/[^A-Z]+/).filter(w => w.length >= 3);
+  const pn = pal(p.nombre);
+  const pts = nombres.map(n => pn.filter(w => pal(n).some(x => x.startsWith(w) || w.startsWith(x))).length);
+  const max = Math.max(...pts);
+  return max > 0 && pts.filter(x => x === max).length === 1 ? nombres[pts.indexOf(max)] : null;
+}
+// Aprende del parte los nombres del profesorado y las aulas (solo donde el módulo coincide con la app)
+function aprenderDePartes(lista, D, R, fechasExtra) {
+  const nombres = new Map(), aulas = new Map();
+  const anotar = (p, n) => { if (!n) return; if (!nombres.has(p.id)) nombres.set(p.id, []); if (!nombres.get(p.id).includes(n)) nombres.get(p.id).push(n); };
+  for (const P of lista) {
+    const { dia, fecha } = diaYFechaDelParte(P);
+    if (dia == null) continue;
+    const fechas = [fecha, ...(fechasExtra || []).map(l => addDays(l, dia))].filter(Boolean);
+    for (const T of estructuraParte(P)) {
+      if (T.turno !== "noche") continue;
+      for (const fila of T.filas) {
+        if (!fila.length) continue;
+        const etq = claveTxt(P.lineas(fila[0]).join(" "));
+        const g = D.grupos.find(x => claveTxt(nombreGrupoParte(x)) === etq);
+        if (!g) continue;
+        for (const col of T.cols) {
+          const celda = fila[col.j];
+          if (!celda || P.cubierta(celda)) continue;
+          const lin = P.lineas(celda).filter(l => l && !esGuion(l));
+          if (!lin.length) continue;
+          const m = fechas.map(f => moduloEnParte(g, R, f, dia, col)).find(x => x && claveModulo(x.nombre) === claveModulo(lin[0]));
+          if (!m) continue;
+          const ca = celdaAulaDe(P, fila, col.j);
+          const la = ca ? P.lineas(ca).filter(l => l && !esGuion(l)) : [];
+          if (la.length && !aulas.has(m.id)) aulas.set(m.id, la.join(" / "));
+          const docs = docentesMod(m, D.profesores);
+          const ent = agruparNombres(lin.slice(1)).map(e => e.texto);
+          if (!ent.length) continue;
+          const sueltas = ent.every(e => !/\s/.test(e.trim())); // «MARÍA» / «MONZÓN» en dos líneas
+          if (docs.length === 1 && (ent.length === 1 || sueltas)) anotar(docs[0], ent.join(" "));
+          else if (docs.length === 1) { const r = elegirNombre(docs[0], ent); if (r) anotar(docs[0], r); }
+          else if (docs.length === 2 && ent.length === 2) { const r = repartirNombres(docs, ent); if (r) { anotar(docs[0], r[0]); anotar(docs[1], r[1]); } }
+        }
+      }
+    }
+  }
+  return { nombres, aulas };
+}
+// Guarda en la app lo aprendido (sin pisar lo que ya tengas escrito). Devuelve un resumen.
+function guardarAprendido({ nombres, aulas }) {
+  let nN = 0, nA = 0;
+  for (const [pid, lista] of nombres) {
+    const p = S.profesores[pid]; if (!p) continue;
+    const actual = (p.nombreParte || "").trim();
+    const otros = new Set(p.otrosNombres || []);
+    let nuevo = actual;
+    for (const n of lista) {
+      if (!nuevo) { nuevo = n; continue; }
+      if (claveTxt(n) !== claveTxt(nuevo) && ![...otros].some(o => claveTxt(o) === claveTxt(n))) otros.add(n);
+    }
+    if (nuevo !== actual || otros.size !== (p.otrosNombres || []).length) {
+      if (!actual) nN++;
+      editar("profesores", pid, x => { x.nombreParte = nuevo; x.otrosNombres = [...otros]; });
+    }
+  }
+  for (const [gid, g] of Object.entries(S.grupos)) {
+    const cambios = (g.modulos || []).filter(m => aulas.has(m.id) && !(m.aula || "").trim());
+    if (!cambios.length) continue;
+    nA += cambios.length;
+    editar("grupos", gid, x => { for (const m of x.modulos || []) if (aulas.has(m.id) && !(m.aula || "").trim()) m.aula = aulas.get(m.id); });
+  }
+  return { nombres: nN, aulas: nA };
+}
+
+// Calcula qué celdas cambiar en un parte para la semana que empieza el lunes «lunes»
+function planificarParte(P, D, R, lunes, opc) {
+  const res = { dia: null, fecha: null, cambios: [], sobran: [], avisos: [] };
+  const { dia } = diaYFechaDelParte(P);
+  if (dia == null) { res.avisos.push("No encuentro en el documento de qué día de la semana es (DÍA: LUNES…)."); return res; }
+  const fecha = addDays(lunes, dia);
+  res.dia = dia; res.fecha = fecha;
+  const vistas = new Set();
+  const cambiar = (celda, lineas, info) => {
+    if (!celda || vistas.has(celda)) return;
+    vistas.add(celda);
+    const antes = P.lineas(celda).filter(Boolean);
+    if (antes.join("\n") === lineas.filter(Boolean).join("\n")) return;
+    res.cambios.push({ celda, lineas, antes, ...info });
+  };
+  // 1. Fecha
+  if (opc.fecha) for (const tb of P.tablas()) for (const fila of tb.filas) for (const c of fila) {
+    if (P.cubierta(c) || vistas.has(c)) continue;
+    const ls = P.lineas(c);
+    const k = ls.findIndex(l => /FECHA/i.test(l) && RE_FECHA.test(l));
+    if (k < 0) continue;
+    cambiar(c, ls.map((l, i) => i === k ? l.replace(RE_FECHA, fechaParte(fecha)) : l).filter(Boolean), { tipo: "fecha", fila: "Fecha", hora: "" });
+  }
+  const periodosDeCol = col => R.periodos.filter(x => x.dia === dia && Math.abs(aMin(x.ini) - aMin(col.ini)) <= 2 && Math.abs(aMin(x.fin) - aMin(col.fin)) <= 2);
+  const tablas = estructuraParte(P);
+  // Dónde aparece ya cada docente (por tipo y hora) y en qué páginas existe esa hora
+  const presencia = new Map(), paginas = new Map();
+  tablas.forEach((T, ti) => {
+    for (const fila of T.filas) {
+      if (!fila.length) continue;
+      const tipo = FILAS_OCUPACION[claveTxt(P.lineas(fila[0]).join(" "))];
+      if (!tipo) continue;
+      for (const col of T.cols) {
+        const celda = fila[col.j];
+        const per = periodosDeCol(col)[0];
+        if (!per || !celda || P.cubierta(celda)) continue;
+        const k = tipo + "|" + per.id;
+        if (!paginas.has(k)) paginas.set(k, []);
+        paginas.get(k).push({ ti, turno: T.turno });
+        for (const e of agruparNombres(P.lineas(celda))) {
+          const p = duenoEntrada(e.texto, D.profesores);
+          if (!p) continue;
+          if (!presencia.has(k)) presencia.set(k, new Map());
+          const m = presencia.get(k); if (!m.has(p.id)) m.set(p.id, new Set()); m.get(p.id).add(ti);
+        }
+      }
+    }
+  });
+  const paginaDestino = (k, per) => {
+    const ps = paginas.get(k) || [];
+    const noche = aMin(per.ini) >= aMin("18:10") ? ps.find(x => x.turno === "noche") : null;
+    return (noche || ps.find(x => x.turno === per.turno) || ps[0] || {}).ti;
+  };
+  const sinNombre = new Set();
+  const nombreDe = p => { if (!(p.nombreParte || "").trim()) sinNombre.add(p.nombre); return nombreEnParte(p); };
+  const faltanAulas = new Set();
+  tablas.forEach((T, ti) => {
+    for (const fila of T.filas) {
+      if (!fila.length) continue;
+      const etqTxt = P.lineas(fila[0]).filter(Boolean).join(" ");
+      const etq = claveTxt(etqTxt);
+      // 2. Celdas de clase del turno de noche
+      const g = T.turno === "noche" ? D.grupos.find(x => claveTxt(nombreGrupoParte(x)) === etq) : null;
+      if (g) {
+        for (const col of T.cols) {
+          const celda = fila[col.j];
+          if (!celda || P.cubierta(celda)) continue;
+          const ca = celdaAulaDe(P, fila, col.j);
+          const actual = P.lineas(celda).filter(Boolean);
+          const m = moduloEnParte(g, R, fecha, dia, col);
+          const info = { tipo: "clase", fila: etqTxt, hora: col.ini + "–" + col.fin };
+          if (!m) {
+            if (!(actual.length && actual.every(esGuion))) { cambiar(celda, [GUION_CELDA], info); if (ca) cambiar(ca, [GUION_AULA], { ...info, tipo: "aula" }); }
+            continue;
+          }
+          const docs = docentesMod(m, D.profesores);
+          const resto = claveTxt(actual.slice(1).join(" "));
+          const igual = actual.length && claveModulo(actual[0]) === claveModulo(m.nombre) &&
+            docs.every(p => { const ks = clavesDocente(p); return !ks.length || ks.some(k => resto.includes(k)); });
+          if (igual) continue;
+          cambiar(celda, [codigoParte(m.nombre), ...docs.map(nombreDe)], info);
+          const aula = ((m.aula || "").trim() || aulaPrevia(g, m)).split("/").map(s => s.trim()).filter(Boolean);
+          if (ca) {
+            if (aula.length) cambiar(ca, aula, { ...info, tipo: "aula" });
+            else { faltanAulas.add(m.nombre + " (" + g.nombre + ")"); const la = P.lineas(ca).filter(Boolean); if (la.every(esGuion)) cambiar(ca, [""], { ...info, tipo: "aula" }); }
+          }
+        }
+        continue;
+      }
+      // 3. Filas GUARDIA y PERMANENCIA (cualquier turno): solo el profesorado de la app
+      const tipoApp = FILAS_OCUPACION[etq];
+      if (!tipoApp) continue;
+      for (const col of T.cols) {
+        const celda = fila[col.j];
+        if (!celda || P.cubierta(celda)) continue;
+        const pers = periodosDeCol(col);
+        if (!pers.length) continue; // hora que la app no lleva
+        const ids = new Set(pers.map(x => x.id));
+        const k = tipoApp + "|" + pers[0].id;
+        const pres = presencia.get(k) || new Map();
+        const esperados = D.profesores.filter(p => (p.horario || []).some(o => ids.has(o.per) && o.tipo === tipoApp && (o.desde || "") <= lunes && lunes <= (o.hasta || "9999")))
+          .filter(p => pres.has(p.id) ? pres.get(p.id).has(ti) : paginaDestino(k, pers[0]) === ti);
+        const final = [], puestos = new Set();
+        for (const e of agruparNombres(P.lineas(celda))) {
+          const p = duenoEntrada(e.texto, D.profesores);
+          if (!p) { final.push(...e.lineas); continue; }
+          if (esperados.includes(p)) { if (!puestos.has(p.id)) { final.push(...e.lineas); puestos.add(p.id); } continue; }
+          const clave = P.nombre + "|" + etq + "|" + col.ini + "|" + p.id;
+          if (opc.quitar && opc.quitar.has(clave)) continue;
+          res.sobran.push({ clave, pid: p.id, docente: p.nombre, texto: e.texto, tipo: tipoApp, fila: etqTxt, per: pers[0].id, hora: col.ini + "–" + col.fin, archivo: P.nombre, dia });
+          final.push(...e.lineas);
+        }
+        for (const p of esperados) if (!puestos.has(p.id)) final.push(nombreDe(p));
+        cambiar(celda, final, { tipo: tipoApp === "Guardia" ? "guardia" : "permanencia", fila: etqTxt, hora: col.ini + "–" + col.fin });
+      }
+    }
+  });
+  if (sinNombre.size) res.avisos.push("Sin nombre en el parte (se escribe su nombre de la app): " + [...sinNombre].join(", ") + ". Ponlo en «Nombres en el parte».");
+  if (faltanAulas.size) res.avisos.push("Falta el aula de: " + [...faltanAulas].join(", ") + ". Ponla en Configuración › Grupos y módulos.");
+  return res;
+}
+
+// ----- Pantalla «Partes» -----
+function Partes({ D, R, wHoy }) {
+  const hoy = hoyISO();
+  const semSug = (() => { const w = R.idx(hoy) + (dow(hoy) >= 4 ? 1 : 0); const s = R.semanas[Math.min(Math.max(w, 0), R.semanas.length - 1)]; return s ? s.lunes : ""; })();
+  const [lunes, setLunes] = useState(semSug);
+  const [conFecha, setConFecha] = useState(true);
+  const [archivos, setArchivos] = useState([]);
+  const [quitar, setQuitar] = useState(new Set());
+  const [marcadas, setMarcadas] = useState(null);
+  const [aprendido, setAprendido] = useState(null);
+  const [cargando, setCargando] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [verNombres, setVerNombres] = useState(false);
+  const [arrastrando, setArrastrando] = useState(false);
+
+  const cargar = async lista => {
+    const files = Array.from(lista || []).filter(f => /\.(docx|odt)$/i.test(f.name));
+    if (!files.length) { setMsg("Elige archivos .docx u .odt."); return; }
+    setCargando(true); setMsg("");
+    const out = [];
+    for (const f of files) { try { out.push({ file: f, P: await abrirParte(f) }); } catch (e) { out.push({ file: f, error: (e && e.message) || String(e) }); } }
+    out.sort((a, b) => ((a.P ? diaYFechaDelParte(a.P).dia : 9) ?? 9) - ((b.P ? diaYFechaDelParte(b.P).dia : 9) ?? 9));
+    const D0 = datos();
+    const ap = aprenderDePartes(out.filter(x => x.P).map(x => x.P), D0, calcular(D0), [lunes]);
+    setAprendido(guardarAprendido(ap));
+    setArchivos(out); setQuitar(new Set()); setMarcadas(null); setCargando(false);
+  };
+  const planes = useMemo(() => archivos.filter(a => a.P).map(a => ({ a, plan: planificarParte(a.P, D, R, lunes, { fecha: conFecha, quitar }) })), [archivos, D, R, lunes, conFecha, quitar]);
+  const sobran = planes.flatMap(x => x.plan.sobran);
+  const sel = marcadas || new Set(sobran.map(s => s.clave));
+  const ult = R.semanas[R.semanas.length - 1];
+
+  const pasarALaApp = () => {
+    const porProf = new Map();
+    for (const s of sobran) if (sel.has(s.clave)) { if (!porProf.has(s.pid)) porProf.set(s.pid, []); porProf.get(s.pid).push(s); }
+    for (const [pid, lista] of porProf) editar("profesores", pid, x => {
+      x.horario = x.horario || [];
+      for (const s of lista) {
+        if (x.horario.some(o => o.per === s.per && o.tipo === s.tipo && (o.desde || "") <= lunes && lunes <= (o.hasta || "9999"))) continue;
+        x.horario.push({ id: nuevoId(), dia: s.dia, per: s.per, tipo: s.tipo, texto: "", desde: lunes, hasta: ult ? ult.lunes : lunes });
+      }
+    });
+    setMarcadas(null);
+    setMsg("Pasadas a la app " + [...porProf.values()].reduce((a, l) => a + l.length, 0) + " guardias o permanencias, desde la semana del " + fDia(lunes) + ".");
+  };
+  const quitarDelParte = () => { setQuitar(new Set([...quitar, ...sel])); setMarcadas(null); };
+  const generar = async a => {
+    const P2 = await abrirParte(a.file);
+    const D1 = datos();
+    const plan = planificarParte(P2, D1, calcular(D1), lunes, { fecha: conFecha, quitar });
+    for (const c of plan.cambios) P2.escribir(c.celda, c.lineas);
+    return guardarParte(P2);
+  };
+  const descargarUno = async a => {
+    try { descargar(a.file.name, await generar(a)); }
+    catch (e) { setMsg("No se pudo generar " + a.file.name + ": " + ((e && e.message) || e)); }
+  };
+  const descargarTodos = async () => { for (const x of planes) { await descargarUno(x.a); await new Promise(r => setTimeout(r, 400)); } };
+  const ETQ = { fecha: "Fecha", clase: "Clase", aula: "Aula", guardia: "Guardia", permanencia: "Permanencia" };
+  const semanaSel = R.semanas.find(s => s.lunes === lunes);
+
+  return html`<div class="partes">
+    <div class="panel-cab"><h2>Partes de guardia</h2></div>
+    <section class="panel">
+      <ol class="pasos">
+        <li>Baja de Nextcloud los partes de la semana (.docx u .odt).</li>
+        <li>Elige la semana y arrástralos aquí.</li>
+        <li>Revisa los cambios y descarga los partes corregidos.</li>
+        <li>Súbelos a Nextcloud sustituyendo a los anteriores.</li>
+      </ol>
+      <div class="fila centro">
+        <label class="campo">Semana del parte<${SelectSemana} id="pt-semana" R=${R} value=${lunes} onChange=${v => setLunes(v)} /></label>
+        <label class="fila centro small" style="gap:6px;align-self:end;padding-bottom:6px"><input type="checkbox" id="pt-fecha" checked=${conFecha} onChange=${e => setConFecha(e.target.checked)} /> Cambiar también la fecha</label>
+        ${semanaSel && html`<span class="muted small" style="align-self:end;padding-bottom:6px">Del ${fDia(semanaSel.lunes)} al ${fDia(semanaSel.viernes)}</span>`}
+      </div>
+      <label class=${"soltar" + (arrastrando ? " encima" : "")} for="pt-archivos"
+        onDragOver=${e => { e.preventDefault(); setArrastrando(true); }} onDragLeave=${() => setArrastrando(false)}
+        onDrop=${e => { e.preventDefault(); setArrastrando(false); cargar(e.dataTransfer.files); }}>
+        <b>${cargando ? "Leyendo los partes…" : "Arrastra aquí los partes de la semana"}</b>
+        <span class="muted small">o pulsa para elegirlos (.docx u .odt, puedes elegir varios a la vez)</span>
+      </label>
+      <input type="file" id="pt-archivos" multiple accept=".docx,.odt" hidden onChange=${e => { cargar(e.target.files); e.target.value = ""; }} />
+      ${msg && html`<p class="small"><b>${msg}</b></p>`}
+      ${aprendido && (aprendido.nombres > 0 || aprendido.aulas > 0) && html`<p class="small muted">He aprendido del parte ${aprendido.nombres} nombre(s) de docentes y ${aprendido.aulas} aula(s). Puedes revisarlos en «Nombres en el parte» y en Grupos y módulos.</p>`}
+    </section>
+
+    ${sobran.length > 0 && html`<section class="panel aviso-panel">
+      <h3>En el parte hay horas de tu profesorado que no están en la app</h3>
+      <p class="small muted">Si son correctas, pásalas a la app (quedan desde esta semana hasta final de curso). Si ya no valen, quítalas del parte. Las que no marques se quedan como están.</p>
+      <div class="sobran">
+        ${sobran.map(s => html`<label class="sobra" key=${s.clave}><input type="checkbox" checked=${sel.has(s.clave)} onChange=${e => { const n = new Set(sel); if (e.target.checked) n.add(s.clave); else n.delete(s.clave); setMarcadas(n); }} />
+          <span class=${"pill on " + claseTipo(s.tipo === "OC" ? "OC" : "Guardia")}>${s.fila === "GUARDIA" ? "Guardia" : "Permanencia (OC)"}</span>
+          <span><b>${s.docente}</b> · ${DIAS_L[s.dia]} ${s.hora}</span><span class="muted small">${s.texto}</span></label>`)}
+      </div>
+      <div class="fila centro"><button class="btn primario" onClick=${pasarALaApp} disabled=${!sel.size}>Pasar las marcadas a la app</button><button class="btn" onClick=${quitarDelParte} disabled=${!sel.size}>Quitarlas del parte</button></div>
+    </section>`}
+
+    ${archivos.length > 0 && html`<section class="panel">
+      <div class="panel-cab"><h3>Partes corregidos</h3><span class="espacio"></span>${planes.length > 1 && html`<button class="btn primario" onClick=${descargarTodos}>Descargar todos</button>`}</div>
+      ${archivos.filter(a => a.error).map(a => html`<div class="aviso mal small">${a.file.name}: ${a.error}</div>`)}
+      ${planes.map(({ a, plan }) => { const fechas = plan.cambios.filter(c => c.tipo === "fecha"); const otros = plan.cambios.filter(c => c.tipo !== "fecha"); const nC = otros.length + (fechas.length ? 1 : 0); return html`<details class="parte" key=${a.file.name} open=${nC > 0 && otros.length < 40}>
+        <summary><span class="parte-nombre"><b>${plan.dia != null ? DIAS_L[plan.dia] : "¿Día?"}</b>${plan.fecha ? " " + fechaParte(plan.fecha) : ""} <span class="muted small">· ${a.file.name}</span></span>
+          <span class=${"chip " + (nC ? "inicio" : "ok")}>${nC ? nC + " cambio(s)" : "Sin cambios"}</span>
+          <button class="btn mini" onClick=${e => { e.preventDefault(); descargarUno(a); }}>Descargar</button></summary>
+        ${plan.avisos.map(t => html`<div class="aviso small">${t}</div>`)}
+        ${plan.cambios.length > 0 && html`<div class="cambios-tabla"><table class="cambios">
+          <thead><tr><th>Qué</th><th>Fila</th><th>Hora</th><th>Antes</th><th>Después</th></tr></thead>
+          <tbody>${fechas.length > 0 && html`<tr><td><span class="chip festivo">Fecha</span></td><td colspan="2">${fechas.length} sitio(s) del documento</td><td class="antes">${fechas[0].antes.join(" ")}</td><td class="despues">${fechas[0].lineas.join(" ")}</td></tr>`}
+            ${otros.map((c, i) => html`<tr key=${i}><td><span class="chip festivo">${ETQ[c.tipo] || c.tipo}</span></td><td>${c.fila}</td><td class="num">${c.hora}</td>
+            <td class="antes">${c.antes.filter(l => !esGuion(l)).join(" · ") || "—"}</td><td class="despues">${c.lineas.filter(l => l && !esGuion(l)).join(" · ") || "—"}</td></tr>`)}</tbody>
+        </table></div>`}
+      </details>`; })}
+    </section>`}
+
+    <section class="panel">
+      <div class="panel-cab"><h3>Nombres en el parte</h3><span class="espacio"></span><button class="btn mini" onClick=${() => setVerNombres(!verNombres)}>${verNombres ? "Ocultar" : "Ver y editar"}</button></div>
+      <p class="small muted">Cómo aparece cada docente en el parte. Se rellenan solos al leer un parte; aquí puedes corregirlos. En «otros nombres» van otras formas en que aparece (separadas por comas), para reconocerlo y no duplicarlo.</p>
+      ${verNombres && html`<div class="nombres-parte">
+        ${D.profesores.map(p => html`<div class="np-fila" key=${p.id}>
+          <span class="np-app">${p.nombre}</span>
+          <input type="text" id=${"np-n-" + p.id} value=${p.nombreParte || ""} placeholder=${(p.nombre || "").toUpperCase()} aria-label=${"Nombre en el parte de " + p.nombre} onInput=${e => editar("profesores", p.id, x => { x.nombreParte = e.target.value; })} />
+          <input type="text" id=${"np-o-" + p.id} value=${(p.otrosNombres || []).join(", ")} placeholder="Otros nombres (opcional)" aria-label=${"Otros nombres de " + p.nombre} onChange=${e => editar("profesores", p.id, x => { x.otrosNombres = e.target.value.split(",").map(s => s.trim()).filter(Boolean); })} />
+        </div>`)}
+      </div>`}
+    </section>
   </div>`;
 }
 
