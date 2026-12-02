@@ -7,6 +7,7 @@ Aplicación web para planificar el horario del profesorado de un centro de FP:
 - **Mínimo semanal**: total de horas de cada docente por semana frente a su mínimo (24 h, 21 h, 18 h…), con avisos cuando falta o sobra.
 - **Avisos**: qué módulo empieza o termina cada semana, sesiones sin módulo, choques entre una guardia y una clase nueva, docentes por debajo de su mínimo.
 - **Calendario y horas**: fechas del curso, festivos y horario del centro por día (sesiones, recreos y sesiones fijas para todo el claustro, como la RD).
+- **Partes de guardia**: subes los partes de la semana (.docx u .odt, los del «F1. Parte Diario de Guardia») y la app te devuelve los mismos archivos corregidos: la fecha, las celdas del turno de noche de tus grupos (aula, módulo y docentes según el módulo que toque) y tu profesorado en las filas GUARDIA y PERMANENCIA (horas «OC»). No toca nada más del documento.
 
 Funciona en el navegador, se puede instalar en el ordenador o el móvil («Instalar aplicación») y abre sin conexión.
 
@@ -48,6 +49,14 @@ Importar una copia sustituye todos los datos de tu cuenta.
 - **Avisos**: revísalo cada semana.
 - Haz una copia de seguridad de vez en cuando (*Calendario y horas › Copia de seguridad › Descargar copia*).
 
+## Partes de guardia, cada semana
+
+1. Baja de Nextcloud los partes de la semana.
+2. En la pestaña **Partes**, elige la semana y arrástralos.
+3. La primera vez la app aprende del propio parte cómo escribís cada nombre y cada aula. Revísalo en «Nombres en el parte» y en Grupos y módulos (columna Aula).
+4. Si en el parte hay guardias o permanencias de tu profesorado que no están en la app, decide si pasarlas a la app o quitarlas del parte.
+5. Revisa los cambios, descarga los partes corregidos y súbelos a Nextcloud sustituyendo a los anteriores.
+
 ## Estructura
 
 ```
@@ -67,3 +76,4 @@ No hace falta compilar nada: son archivos estáticos que sirve GitHub Pages.
 
 - [Preact](https://preactjs.com) + [htm](https://github.com/developit/htm) (`js/vendor/htm-preact-standalone.umd.js`): licencia Apache-2.0 / MIT.
 - [Firebase JavaScript SDK](https://github.com/firebase/firebase-js-sdk) 10.12.2 (`js/vendor/firebase-*-compat.js`): licencia Apache-2.0.
+- [JSZip](https://stuk.github.io/jszip/) 3.10.1 (`js/vendor/jszip.min.js`): licencia MIT (o GPL-3.0).
