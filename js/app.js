@@ -93,6 +93,13 @@ const PERIODOS_CENTRO = [
   {"id": "d4-1810", "dia": 4, "ini": "18:10", "fin": "19:05", "horas": 1, "turno": "tarde"},
   {"id": "d4-1905", "dia": 4, "ini": "19:05", "fin": "20:00", "horas": 1, "turno": "tarde"}
 ];
+// Mañanas de lunes a jueves, tal como vienen en el parte de guardia del centro
+const MANANAS_CENTRO = [
+  ...[0, 1, 3].flatMap(d => generarSesiones(d, "08:00", "14:00", 55, [{ ini: "10:45", fin: "11:15" }], "manana")),
+  ...generarSesiones(2, "08:00", "13:30", 50, [{ ini: "10:30", fin: "11:00" }], "manana"),
+];
+PERIODOS_CENTRO.push(...MANANAS_CENTRO.filter(m => !PERIODOS_CENTRO.some(x => x.id === m.id)));
+PERIODOS_CENTRO.sort((a, b) => a.dia - b.dia || a.ini.localeCompare(b.ini));
 const PERIODOS_DEF = PERIODOS_CENTRO;
 const periodosCurso = curso => {
   const base = (curso && curso.periodos && curso.periodos.length) ? curso.periodos : PERIODOS_DEF;
@@ -287,6 +294,8 @@ function calcular(D) {
       const x = lista[a], y = lista[b];
       const px = perMap.get(x.per), py = perMap.get(y.per);
       if (x.dia !== y.dia || !(px.ini < py.fin && py.ini < px.fin)) continue;
+      const sol = Math.min(aMin(px.fin), aMin(py.fin)) - Math.max(aMin(px.ini), aMin(py.ini));
+      if (sol * 2 < Math.min(aMin(px.fin) - aMin(px.ini), aMin(py.fin) - aMin(py.ini))) continue; // tarde y noche desajustadas: no es choque
       const xi = x.desde || "", xf = x.hasta || "9999", yi = y.desde || "", yf = y.hasta || "9999";
       if (xi <= yf && yi <= xf) { const per = perMap.get(x.per); R.choques.push({ pid: p.id, ocId: y.id, tipo: y.tipo || "Otra", dia: y.dia, perTxt: per.ini + "–" + per.fin, fecha: addDays(xi > yi ? xi : yi, y.dia), otro: x.tipo || "Otra", n: 1 }); }
     }
@@ -404,6 +413,10 @@ function completarCurso() {
   const patch = {};
   if (horarioIncorrecto(c.periodos)) {
     restablecerHorarioCentro();
+  } else {
+    // Añade las mañanas de lunes a jueves si el horario guardado no las tiene
+    const faltan = MANANAS_CENTRO.filter(m => !c.periodos.some(x => +x.dia === m.dia && x.turno === "manana"));
+    if (faltan.length) setCurso({ periodos: [...clon(c.periodos), ...clon(faltan)] });
   }
   const generico = !c.inicio || !c.fin || (/-09-15$/.test(c.inicio) && /-06-20$/.test(c.fin) && !(c.noLectivos || []).length);
   if (generico) Object.assign(patch, clon(CALENDARIO_CENTRO));
@@ -1706,7 +1719,11 @@ function estructuraParte(P) {
     tb.filas[h].forEach((c, j) => {
       if (P.cubierta(c) || (j > 0 && tb.filas[h][j - 1] === c)) return;
       const m = P.lineas(c).join(" ").match(RE_HORA);
-      if (m) cols.push({ j, ini: hhmm(m[1], m[2]), fin: hhmm(m[3], m[4]) });
+      if (!m) return;
+      let ini = hhmm(m[1], m[2]); const fin = hhmm(m[3], m[4]);
+      const prev = cols[cols.length - 1];
+      if (prev && aMin(fin) - aMin(ini) < 20 && aMin(prev.fin) < aMin(ini)) ini = prev.fin;
+      cols.push({ j, ini, fin });
     });
     out.push({ turno, filas: tb.filas.slice(h + 1), cols });
   }
@@ -1786,6 +1803,25 @@ function aprenderDePartes(lista, D, R, fechasExtra) {
       }
     }
   }
+  // Docentes sin nombre en el parte: se busca en las filas GUARDIA / PERMANENCIA un nombre que encaje solo con él
+  const pal = s => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().split(/[^A-Z]+/).filter(w => w.length >= 4);
+  const sinNombre = D.profesores.filter(p => !(p.nombreParte || "").trim() && !nombres.has(p.id));
+  if (sinNombre.length) {
+    const conocidos = D.profesores.map(p => ({ ...p, nombreParte: p.nombreParte || (nombres.get(p.id) || [])[0] || "" }));
+    const candidatos = new Map();
+    for (const P of lista) for (const T of estructuraParte(P)) for (const fila of T.filas) {
+      if (!fila.length || !FILAS_OCUPACION[claveTxt(P.lineas(fila[0]).join(" "))]) continue;
+      for (const col of T.cols) {
+        const celda = fila[col.j]; if (!celda || P.cubierta(celda)) continue;
+        for (const e of agruparNombres(P.lineas(celda))) if (!duenoEntrada(e.texto, conocidos)) candidatos.set(claveTxt(e.texto), e.texto);
+      }
+    }
+    for (const p of sinNombre) {
+      const pp = pal(p.nombre); if (!pp.length) continue;
+      const enc = [...candidatos.entries()].filter(([, t]) => pal(t).some(w => pp.some(x => w.startsWith(x))));
+      if (enc.length === 1) anotar(p, enc[0][1]);
+    }
+  }
   return { nombres, aulas };
 }
 // Guarda en la app lo aprendido (sin pisar lo que ya tengas escrito). Devuelve un resumen.
@@ -1839,6 +1875,13 @@ function planificarParte(P, D, R, lunes, opc) {
   }
   const periodosDeCol = col => R.periodos.filter(x => x.dia === dia && Math.abs(aMin(x.ini) - aMin(col.ini)) <= 2 && Math.abs(aMin(x.fin) - aMin(col.fin)) <= 2);
   const tablas = estructuraParte(P);
+  // ¿Tiene el docente una hora de este tipo que se solape con la columna? Los miércoles y jueves la tarde y la noche
+  // no cuadran: la misma presencia aparece en las dos páginas con horas distintas y se conserva en ambas.
+  const cubre = (p, tipo, col) => (p.horario || []).some(o => {
+    if (o.tipo !== tipo || (o.desde || "") > lunes || lunes > (o.hasta || "9999")) return false;
+    const x = R.periodos.find(q => q.id === o.per); if (!x || x.dia !== dia) return false;
+    return Math.min(aMin(x.fin), aMin(col.fin)) - Math.max(aMin(x.ini), aMin(col.ini)) > 0;
+  });
   // Dónde aparece ya cada docente (por tipo y hora) y en qué páginas existe esa hora
   const presencia = new Map(), paginas = new Map();
   tablas.forEach((T, ti) => {
@@ -1920,10 +1963,10 @@ function planificarParte(P, D, R, lunes, opc) {
         for (const e of agruparNombres(P.lineas(celda))) {
           const p = duenoEntrada(e.texto, D.profesores);
           if (!p) { final.push(...e.lineas); continue; }
-          if (esperados.includes(p)) { if (!puestos.has(p.id)) { final.push(...e.lineas); puestos.add(p.id); } continue; }
+          if (esperados.includes(p) || cubre(p, tipoApp, col)) { if (!puestos.has(p.id)) { final.push(...e.lineas); puestos.add(p.id); } continue; }
           const clave = P.nombre + "|" + etq + "|" + col.ini + "|" + p.id;
           if (opc.quitar && opc.quitar.has(clave)) continue;
-          res.sobran.push({ clave, pid: p.id, docente: p.nombre, texto: e.texto, tipo: tipoApp, fila: etqTxt, per: pers[0].id, hora: col.ini + "–" + col.fin, archivo: P.nombre, dia });
+          res.sobran.push({ clave, pid: p.id, docente: p.nombre, texto: e.texto, tipo: tipoApp, fila: etqTxt, per: pers[0].id, hora: col.ini + "–" + col.fin, archivo: P.nombre, dia, turno: T.turno });
           final.push(...e.lineas);
         }
         for (const p of esperados) if (!puestos.has(p.id)) final.push(nombreDe(p));
@@ -1970,11 +2013,14 @@ function Partes({ D, R, wHoy }) {
 
   const pasarALaApp = () => {
     const porProf = new Map();
-    for (const s of sobran) if (sel.has(s.clave)) { if (!porProf.has(s.pid)) porProf.set(s.pid, []); porProf.get(s.pid).push(s); }
+    const prio = { noche: 0, tarde: 1, manana: 2 };
+    for (const s of [...sobran].sort((a, b) => (prio[a.turno] ?? 3) - (prio[b.turno] ?? 3))) if (sel.has(s.clave)) { if (!porProf.has(s.pid)) porProf.set(s.pid, []); porProf.get(s.pid).push(s); }
     for (const [pid, lista] of porProf) editar("profesores", pid, x => {
       x.horario = x.horario || [];
       for (const s of lista) {
-        if (x.horario.some(o => o.per === s.per && o.tipo === s.tipo && (o.desde || "") <= lunes && lunes <= (o.hasta || "9999"))) continue;
+        const ps = R.periodos.find(q => q.id === s.per);
+        const choca = o => { const q = R.periodos.find(z => z.id === o.per); if (!q || !ps || q.dia !== ps.dia) return false; return Math.min(aMin(q.fin), aMin(ps.fin)) - Math.max(aMin(q.ini), aMin(ps.ini)) > 0; };
+        if (x.horario.some(o => o.tipo === s.tipo && (o.desde || "") <= lunes && lunes <= (o.hasta || "9999") && (o.per === s.per || choca(o)))) continue;
         x.horario.push({ id: nuevoId(), dia: s.dia, per: s.per, tipo: s.tipo, texto: "", desde: lunes, hasta: ult ? ult.lunes : lunes });
       }
     });
