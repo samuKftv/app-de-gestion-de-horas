@@ -194,12 +194,126 @@ test('parte: rehace la noche y tus docentes', async () => {
 
 test('parte: aprende lo que falta', async () => {
   const P = await import('./parte.ts');
+  const S = await import('./sincronizar.ts');
   const datos = datosDemo();
-  const bru = datos.docentes.find((d) => d.id === 'bru')!;
-  bru.nombreParte = '';
+  datos.docentes.find((d) => d.id === 'bru')!.nombreParte = '';
+  datos.docentes.find((d) => d.id === 'car')!.nombre = 'Carmen Gil Pérez';
   datos.grupos[0].modulos[1].aula = '';
-  const ctx = new Contexto(datos);
-  const parte = await P.abrirParte('lunes.docx', await docx([lunesNoche]), await xmlNode());
-  const s = P.aprender([parte], ctx).map((x) => [x.que, x.valor]);
-  assert.deepEqual(s, [['aula', '1'], ['nombre', 'BRUNO DÍAZ']]);
+  const parte = await P.abrirParte('lunes.docx', await docx([lunesTarde, lunesNoche]), await xmlNode());
+  const r = S.revisar([S.leerParte(parte)], datos);
+  const t = (id: string) => r.propuestas.find((p) => p.id === id)?.titulo;
+  assert.equal(t('no|bru'), 'Bruno Díaz sale en el parte como «BRUNO DÍAZ»');
+  assert.equal(t('no|car'), '«Carmen Gil Pérez» pasa a llamarse «Carmen Gil», como en el parte');
+  assert.equal(t('no|ana'), undefined, 'ya se llama como en el parte');
+  const aula = r.propuestas.find((p) => p.id === 'gt|g1|0|20:00')!;
+  assert.ok(aula.marcada, 'el aula que falta se rellena');
+  const c = S.aplicarPropuestas(datos, r.propuestas, new Set([aula.id]));
+  assert.equal(c.grupos[0].modulos.find((m) => m.id === 'm2')!.aula, '1', 'en el mismo módulo, sin partirlo');
+});
+
+// ---------- Volcar los partes enteros en la app ----------
+
+const lunesManana = [
+  ['TURNO DE MAÑANA', 'DÍA: LUNES', 'FECHA :07-12-2026'],
+  ['LECTIVAS', 'AULA', '8:00 – 8:55', '', 'AULA', '8:55 – 9:50', '', 'AULA', '9:50 – 10:45', ''],
+  ['1º A ALGO DE MAÑANA', 'T1E', 'DPA / LUCÍA / VEGA', '', 'T1E', 'DPA / LUCÍA  / VEGA', '', '3 / 4', 'IMH / LUCÍA VEGA / MARIO PAZ', ''],
+  ['GUARDIA', '', 'LUCÍA VEGA', '', '', 'MARIO PAZ / (JUANA RGUEZ)', '', '', 'MARIO PAZ / (JUANA RODRÍGUEZ)', ''],
+];
+
+test('sincronizar: personas de una celda', async () => {
+  const S = await import('./sincronizar.ts');
+  const n = (l: string[], c = true) => S.personasDe(l, c).map((x) => x.nombre + (x.sustituye ? ' (' + x.sustituye + ')' : ''));
+  assert.deepEqual(n(['ROSA ELENA', 'VIDAL']), ['ROSA ELENA VIDAL']);
+  assert.deepEqual(n(['BRUNO', 'DÍAZ', 'ELENA', 'SUÁREZ']), ['BRUNO DÍAZ', 'ELENA SUÁREZ']);
+  assert.deepEqual(n(['NURIA SOTO', 'INÉS DE LA CRUZ']), ['NURIA SOTO', 'INÉS DE LA CRUZ']);
+  assert.deepEqual(n(['M.ª', 'LUISA', 'PRADO']), ['M.ª LUISA PRADO']);
+  assert.deepEqual(n(['LAURA SOL', '(CONCHA RGUEZ)']), ['LAURA SOL (CONCHA RGUEZ)']);
+  assert.deepEqual(n(['CARMEN GIL (N)', 'PEPE (ANA)'], false), ['CARMEN GIL', 'PEPE (ANA)']);
+});
+
+test('sincronizar: vuelca docentes, grupos y guardias, y la segunda vez no hay nada', async () => {
+  const P = await import('./parte.ts');
+  const S = await import('./sincronizar.ts');
+  const xml = await xmlNode();
+  const datos = datosDemo();
+  const parte = await P.abrirParte('lunes.docx', await docx([lunesManana, lunesTarde, lunesNoche]), xml);
+  const r = S.revisar([S.leerParte(parte)], datos);
+  const por = (id: string) => r.propuestas.find((p) => p.id === id);
+  // Docentes nuevos: los de la noche son tuyos; los de la mañana y la tarde, del centro
+  const alguien = r.propuestas.find((p) => p.titulo.startsWith('Añadir a Alguien de Fuera'))!;
+  assert.equal(alguien.seccion, 'nuevos');
+  const lucia = r.propuestas.find((p) => p.titulo.startsWith('Añadir a Lucía Vega'))!;
+  assert.equal(lucia.seccion, 'centro');
+  const mario = r.propuestas.find((p) => p.titulo.startsWith('Añadir a Mario Paz'))!;
+  assert.match(mario.titulo, /sustituye a Juana Rodríguez/, '«RGUEZ» es la forma corta de «RODRÍGUEZ»');
+  assert.equal(r.propuestas.filter((p) => p.titulo.startsWith('Añadir a Juana')).length, 0);
+  // Grupos nuevos con su horario y el grupo de la noche que no estaba
+  const manana = por('ga|manana|1AALGODEMANANA')!;
+  assert.equal(manana.seccion, 'centro');
+  assert.ok(manana.necesita.includes(lucia.id), 'necesita a sus docentes');
+  assert.equal(por('ga|noche|OTROGRUPO')!.seccion, 'grupos');
+  // Guardias: Ana sale a las 19:05 y la app la tiene a otras horas: no se marca sola
+  const ana = por('h|ana|0|GUARDIA')!;
+  assert.equal(ana.marcada, false);
+  // La tabla de la noche de este parte acaba a las 20:55: lo de después no se toca
+  assert.equal(ana.titulo, 'Ana Martín · guardia del lunes: 20:00–20:55 → 19:05–20:00');
+  assert.ok(ana.detalle.some((x) => x.includes('21:50–22:45 el parte no dice nada')));
+  assert.equal(por('h|dan|0|PERMANENCIA'), undefined, 'su permanencia de las 21:50 no sale en el parte');
+  // Aplicar todo y volver a revisar: ya no hay nada que proponer
+  const c = S.aplicarPropuestas(datos, r.propuestas, new Set(r.propuestas.map((p) => p.id)));
+  const d2 = { ...datos, docentes: [...datos.docentes.filter((x) => !c.docentes.some((y) => y.id === x.id)), ...c.docentes], grupos: [...datos.grupos.filter((x) => !c.grupos.some((y) => y.id === x.id)), ...c.grupos] };
+  const g = d2.grupos.find((x) => x.nombreParte === '1º A ALGO DE MAÑANA')!;
+  assert.equal(g.nombre, '1º A Algo de Mañana');
+  assert.ok(g.delCentro);
+  assert.deepEqual(g.modulos.map((m) => m.codigo + ' ' + m.aula + ' ' + m.franjas.map((f) => g.franjas.find((x) => x.id === f)!.ini).join()), ['DPA T1E 08:00', 'IMH 3 / 4 09:50'], 'dos horas seguidas, un módulo');
+  assert.equal(g.franjas[0].horas, 2);
+  assert.deepEqual(d2.docentes.find((x) => x.id === 'ana')!.horas.filter((h) => h.dia === 0 && h.desde === '2026-12-07').map((h) => h.ini + '–' + h.fin),
+    ['19:05–20:00', '21:50–22:45'], 'cambia lo del parte y se queda lo de fuera');
+  const r2 =S.revisar([S.leerParte(parte)], d2);
+  assert.deepEqual(r2.propuestas.map((p) => p.titulo), []);
+  // El parte de la noche sigue sin tocar a los del centro
+  const ctx = new Contexto(d2);
+  const plan = P.planificar(await P.abrirParte('lunes.docx', await docx([lunesManana, lunesTarde, lunesNoche]), xml), ctx, ctx.cal.semanaDe('2026-12-07'));
+  // Solo cambia lo que el propio parte dice: Daniel sustituye a alguien (sale así en la guardia)
+  assert.deepEqual(plan.cambios.filter((x) => x.tipo !== 'fecha').map((x) => x.fila + ' ' + x.hora + ' ' + x.lineas.join('/')),
+    ['2º PELUQUERÍA 18:10–19:05 CRM/DANIEL ORTEGA/(OTRA PERSONA)', '2º PELUQUERÍA 19:05–20:00 CRM/DANIEL ORTEGA/(OTRA PERSONA)']);
+  assert.deepEqual(plan.sobran, []);
+});
+
+test('sincronizar: cambiar un tramo desde una semana', async () => {
+  const S = await import('./sincronizar.ts');
+  const { moduloEn } = await import('./calculo.ts');
+  const g = { id: 'g', nombre: 'G', nombreParte: 'G', dias: [0, 1], franjas: [{ id: 'f1', ini: '18:10', fin: '20:00', horas: 2 }], modulos: [
+    { id: 'a', codigo: 'AAA', docentes: ['x'], aula: '1', desde: '2026-09-17', hasta: '2027-06-11', franjas: ['f1'] },
+    { id: 'c', codigo: 'CCC', docentes: ['x'], aula: '1', desde: '2027-02-01', hasta: '2027-06-11', franjas: ['f1'], dias: [0] }] };
+  g.modulos[0].hasta = '2027-01-31';
+  S.ponerTramo(g, 0, '2026-12-09', '18:10', '19:05', { codigo: 'BBB', ids: ['y'], aula: '2', n: 1 }, { inicio: '2026-09-17', fin: '2027-06-11' });
+  const en = (f: string, dia: number, ini: string, fin: string) => moduloEn(g, f, dia, ini, fin)?.codigo;
+  assert.equal(en('2026-11-30', 0, '18:10', '19:05'), 'AAA', 'lo de antes no cambia');
+  assert.equal(en('2026-12-07', 0, '18:10', '19:05'), 'BBB', 'desde el lunes de esa semana');
+  assert.equal(en('2026-12-07', 0, '19:05', '20:00'), 'AAA', 'el resto del tramo sigue igual');
+  assert.equal(en('2026-12-08', 1, '18:10', '20:00'), 'AAA', 'los otros días, también');
+  assert.equal(en('2027-02-01', 0, '18:10', '19:05'), 'CCC', 'lo ya previsto se respeta');
+  assert.equal(g.modulos.find((m) => m.codigo === 'BBB')!.hasta, '2027-01-31');
+});
+
+test('sincronizar: dos fichas de la misma persona se juntan', async () => {
+  const P = await import('./parte.ts');
+  const S = await import('./sincronizar.ts');
+  const datos = datosDemo();
+  datos.docentes.push({ id: 'ana2', nombre: 'ANA MARTÍN', nombreParte: 'ANA MARTÍN', minimo: 0, horas: [
+    { id: 'x1', tipo: 'gua', dia: 1, ini: '18:10', fin: '19:05' }, { id: 'x2', tipo: 'gua', dia: 0, ini: '21:50', fin: '22:45' }] });
+  datos.grupos[0].modulos[0].docentes = ['ana2'];
+  const parte = await P.abrirParte('lunes.docx', await docx([lunesTarde, lunesNoche]), await xmlNode());
+  const r = S.revisar([S.leerParte(parte)], datos);
+  const jn = r.propuestas.find((p) => p.id === 'jn|ana2')!;
+  assert.ok(jn.marcada, 'mismo nombre: se marca sola');
+  assert.ok(!r.propuestas.some((p) => p.id === 'gt|g1|0|18:10'), 'su módulo cuenta como de la buena');
+  assert.ok(!r.avisos.some((a) => a.includes('ANA MARTÍN')), 'no sale como ausente');
+  const c = S.aplicarPropuestas(datos, r.propuestas, new Set([jn.id]));
+  assert.deepEqual(c.borrarDocentes, ['ana2']);
+  const ana = c.docentes.find((d) => d.id === 'ana')!;
+  assert.ok(ana.horas.some((h) => h.dia === 1 && h.ini === '18:10' && !h.hasta), 'el martes no hay parte: se queda');
+  assert.ok(ana.horas.some((h) => h.dia === 0 && h.ini === '21:50' && h.hasta === '2026-12-06'), 'el lunes lo dice el parte desde esa semana');
+  assert.deepEqual(c.grupos.find((g) => g.id === 'g1')!.modulos[0].docentes, ['ana']);
 });

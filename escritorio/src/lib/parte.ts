@@ -1,10 +1,11 @@
 // Parte de guardias: lee los .docx / .odt del centro y los rehace para otra semana.
 // Solo se tocan la fecha, las clases de la noche de tus grupos y, en las filas GUARDIA y
 // PERMANENCIA de cualquier turno, los nombres de tus docentes. Todo lo demás queda igual.
+// (Los docentes y grupos «del centro» se reconocen, pero no se tocan.)
 import JSZip from 'jszip';
-import { vigente, type Contexto } from './calculo.ts';
-import { aMin } from './horario.ts';
-import type { Docente, Grupo, Modulo } from './modelo.ts';
+import { moduloEn, vigente, type Contexto } from './calculo.ts';
+import { aMin, sesionesTramo } from './horario.ts';
+import { aulasDe, diasModulo, turnoGrupo, type Docente, type Grupo, type Modulo } from './modelo.ts';
 
 const NS_W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const NS_T = 'urn:oasis:names:tc:opendocument:xmlns:table:1.0';
@@ -14,15 +15,15 @@ const RE_HORA = /(\d{1,2})[:.](\d{2})\d*\s*[-–—]\s*(\d{1,2})[:.](\d{2})/;
 const RE_FECHA = /(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/;
 export const GUION_CELDA = '---------------------------';
 export const GUION_AULA = '-----';
-type Seccion = 'GUARDIA' | 'PERMANENCIA';
-const FILAS: Record<string, Seccion> = { GUARDIA: 'GUARDIA', PERMANENCIA: 'PERMANENCIA' };
+export type Seccion = 'GUARDIA' | 'PERMANENCIA';
+export const FILAS: Record<string, Seccion> = { GUARDIA: 'GUARDIA', PERMANENCIA: 'PERMANENCIA' };
 
 /** Texto para comparar: sin tildes, mayúsculas, solo letras y números («M.ª» = «MA»). */
 export const claveTxt = (s: string) => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase()
   .replace(/M\s*\.?\s*ª/g, 'MA').replace(/[^A-Z0-9]/g, '');
 const hhmm = (h: string, m: string) => String(+h).padStart(2, '0') + ':' + m;
 const fechaParte = (iso: string) => iso.slice(8, 10) + '-' + iso.slice(5, 7) + '-' + iso.slice(0, 4);
-const esGuion = (l: string) => /^[-–—\s]+$/.test(l);
+export const esGuion = (l: string) => /^[-–—\s]+$/.test(l);
 const hijos = (el: Node, nombres: string[]): Element[] =>
   Array.from(el.childNodes).filter((n) => n.nodeType === 1 && nombres.includes((n as Element).localName)) as Element[];
 /** «Opt (EIC)» se escribe y se compara como «EIC». */
@@ -46,7 +47,7 @@ const claves = (nombres: (string | undefined)[]) => {
 const clavesDocente = (d: Docente) => claves([(d.nombreParte || '').trim() || d.nombre, ...(d.otrosNombres || [])]);
 const casa = (k: string, c: string) => (c.length >= 8 ? k.includes(c) : k === c);
 /** Separa «NOMBRE (SUSTITUIDO)» en el nombre y lo que va entre paréntesis. */
-const separar = (lineas: string[]) => {
+export const separar = (lineas: string[]) => {
   // Las notas cortas como «(N)» no son sustituciones
   const t = lineas.join('\n').replace(/\(\s*[^)\s]{0,2}\s*\)/g, ' ');
   const entre = [...t.matchAll(/\(([^)]*)\)?/g)].map((m) => m[1]).join(' ');
@@ -74,20 +75,20 @@ function reconocer(lineas: string[], docentes: Docente[]): { d: Docente; por: Po
   return p ? { d: p, por: 'puesto' } : null;
 }
 /** Distancia de edición pequeña (una letra de más o de menos en un apellido abreviado). */
-function parecidos(a: string, b: string): boolean {
+export function parecidos(a: string, b: string, max = 2): boolean {
   if (a === b) return true;
-  if (!a || !b || Math.min(a.length, b.length) < 6 || Math.abs(a.length - b.length) > 2) return false;
+  if (!a || !b || Math.min(a.length, b.length) < 6 || Math.abs(a.length - b.length) > max) return false;
   let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {
     const cur = [i];
     for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
     prev = cur;
   }
-  return prev[b.length] <= 2;
+  return prev[b.length] <= max;
 }
 /** ¿Está escrito este profesorado (con sus sustituciones), y nadie más? */
-function coinciden(lineas: string[], docs: Docente[]): boolean {
-  const ents = agruparNombres(lineas, docs);
+function coinciden(lineas: string[], docs: Docente[], todos: Docente[] = docs): boolean {
+  const ents = agruparNombres(lineas, todos.length > docs.length ? [...docs, ...todos.filter((x) => !docs.includes(x))] : docs);
   return ents.length === docs.length && ents.every((e, i) => !!e.dueno && e.por === 'nombre' && ents.findIndex((x) => x.dueno === e.dueno) === i
     && parecidos(claveTxt(separar(e.lineas).entre), claveTxt(e.dueno.sustituye || '')));
 }
@@ -285,10 +286,11 @@ export async function guardarParte(P: ParteAbierto, xml: Xml = XML_NAVEGADOR): P
 // ---------- Estructura de las tablas ----------
 
 export type TurnoParte = 'manana' | 'tarde' | 'noche' | '';
-interface Col { j: number; ini: string; fin: string }
-interface Tabla { turno: TurnoParte; filas: Element[][]; cols: Col[]; cabecera: Element[] }
+export interface Col { j: number; ini: string; fin: string }
+export interface Tabla { turno: TurnoParte; filas: Element[][]; cols: Col[]; cabecera: Element[] }
 
-function estructura(P: ParteAbierto): Tabla[] {
+/** Las tablas de horario del parte (las que tienen la fila LECTIVAS), con su turno y sus horas. */
+export function estructura(P: ParteAbierto): Tabla[] {
   const out: Tabla[] = [];
   for (const tb of P.tablas()) {
     const h = tb.filas.findIndex((f) => f.length && claveTxt(P.lineas(f[0]).join(' ')) === 'LECTIVAS');
@@ -310,7 +312,7 @@ function estructura(P: ParteAbierto): Tabla[] {
   }
   return out;
 }
-const celdaAulaDe = (P: ParteAbierto, fila: Element[], j: number) => {
+export const celdaAulaDe = (P: ParteAbierto, fila: Element[], j: number) => {
   for (let k = j - 1; k > 0; k--) if (!P.cubierta(fila[k]) && fila[k] !== fila[j]) return fila[k];
   return null;
 };
@@ -332,16 +334,10 @@ export interface CambioParte {
 export interface Sobra { clave: string; docente: string; seccion: Seccion; fila: string; hora: string; turno: TurnoParte; quitado: boolean }
 export interface Plan { dia: number | null; fecha: string | null; cambios: CambioParte[]; sobran: Sobra[]; avisos: string[] }
 
-const nombreGrupo = (g: Grupo) => (g.nombreParte || '').trim() || g.nombre;
-
-/** Módulo que da un grupo en una fecha a la hora de una columna del parte. */
-function moduloEn(g: Grupo, fecha: string, dia: number, col: Col): Modulo | null {
-  if (!g.dias.includes(dia)) return null;
-  return g.modulos.find((m) => m.desde <= fecha && fecha <= m.hasta && m.franjas.some((fid) => {
-    const f = g.franjas.find((x) => x.id === fid);
-    return f && aMin(f.ini) <= aMin(col.ini) + 5 && aMin(f.fin) >= aMin(col.fin) - 5;
-  })) || null;
-}
+export const nombreGrupo = (g: Grupo) => (g.nombreParte || '').trim() || g.nombre;
+/** Grupo tuyo de la noche al que corresponde una fila de la tabla de noche. */
+export const grupoNoche = (ctx: Contexto, etq: string) =>
+  ctx.datos.grupos.find((x) => !x.delCentro && turnoGrupo(x) === 'noche' && claveTxt(nombreGrupo(x)) === etq);
 /** Aula del módulo anterior de la misma franja (para uno nuevo que aún no tiene). */
 const aulaPrevia = (g: Grupo, m: Modulo) => g.modulos
   .filter((x) => x.id !== m.id && x.aula && x.hasta < m.desde && x.franjas.some((f) => m.franjas.includes(f)))
@@ -359,7 +355,9 @@ export function planificar(P: ParteAbierto, ctx: Contexto, w: number, decisiones
   const s = ctx.semana(w);
   const fecha = s.dias[dia];
   res.fecha = fecha;
-  const docentes = ctx.datos.docentes;
+  // Se reconoce a todos, pero solo se mueve a los tuyos (los del centro se dejan como están)
+  const todos = ctx.datos.docentes;
+  const docentes = todos.filter((d) => !d.delCentro);
   const vistas = new Set<Element>();
   const cambiar = (celda: Element | null, lineas: string[], info: Omit<CambioParte, 'celda' | 'lineas' | 'antes'>) => {
     if (!celda || vistas.has(celda)) return;
@@ -402,9 +400,9 @@ export function planificar(P: ParteAbierto, ctx: Contexto, w: number, decisiones
         const k = sec + '|' + per.ini + per.fin;
         if (!paginas.has(k)) paginas.set(k, []);
         paginas.get(k)!.push({ ti, turno: T.turno });
-        for (const e of agruparNombres(P.lineas(celda), docentes)) {
+        for (const e of agruparNombres(P.lineas(celda), todos)) {
           const d = e.dueno;
-          if (!d) continue;
+          if (!d || d.delCentro) continue;
           if (!presencia.has(k)) presencia.set(k, new Map());
           const m = presencia.get(k)!;
           if (!m.has(d.id)) m.set(d.id, new Set());
@@ -427,21 +425,21 @@ export function planificar(P: ParteAbierto, ctx: Contexto, w: number, decisiones
       const etqTxt = P.lineas(fila[0]).filter(Boolean).join(' ');
       const etq = claveTxt(etqTxt);
       // 2. Clases de la noche de tus grupos
-      const g = T.turno === 'noche' ? ctx.datos.grupos.find((x) => claveTxt(nombreGrupo(x)) === etq) : null;
+      const g = T.turno === 'noche' ? grupoNoche(ctx, etq) : null;
       if (g) {
         for (const col of T.cols) {
           const celda = fila[col.j];
           if (!celda || P.cubierta(celda)) continue;
           const ca = celdaAulaDe(P, fila, col.j);
           const actual = P.lineas(celda).filter(Boolean);
-          const m = moduloEn(g, fecha, dia, col);
+          const m = moduloEn(g, fecha, dia, col.ini, col.fin);
           const info = { tipo: 'clase' as const, fila: etqTxt, hora: col.ini + '–' + col.fin, turno: T.turno };
           if (!m) {
             if (!(actual.length && actual.every(esGuion))) { cambiar(celda, [GUION_CELDA], info); if (ca) cambiar(ca, [GUION_AULA], { ...info, tipo: 'aula' }); }
             continue;
           }
           const docs = m.docentes.map((id) => ctx.docente(id)).filter(Boolean) as Docente[];
-          const mismos = coinciden(actual.slice(1), docs);
+          const mismos = coinciden(actual.slice(1), docs, todos);
           for (const d of docs) if (!d.nombreParte?.trim()) sinNombre.add(d.nombre);
           const mismoCodigo = actual.length > 0 && claveModulo(actual[0]) === claveModulo(m.codigo);
           if (!(mismos && mismoCodigo)) {
@@ -450,7 +448,7 @@ export function planificar(P: ParteAbierto, ctx: Contexto, w: number, decisiones
           }
           const prev = m.aula.trim() ? null : aulaPrevia(g, m);
           // En el parte el aula va sin la palabra «Aula» (la columna ya se llama así)
-          const aula = (m.aula.trim() || prev?.aula || '').split('/').map((x) => x.trim().replace(/^aula\s+/i, '')).filter(Boolean);
+          const aula = aulasDe(m.aula.trim() || prev?.aula || '');
           if (!m.aula.trim()) faltan.add(m.codigo + ' (' + g.nombre + ')' + (prev ? ': pongo la de ' + prev.codigo + ', ' + prev.aula : ''));
           if (ca) {
             const la = P.lineas(ca).filter(Boolean);
@@ -471,23 +469,23 @@ export function planificar(P: ParteAbierto, ctx: Contexto, w: number, decisiones
         const k = sec + '|' + pers[0].ini + pers[0].fin;
         const pres = presencia.get(k) || new Map<string, Set<number>>();
         const esperados = docentes
-          .filter((d) => horasDe(d, sec).some((h) => pers.some((p) => h.ini <= p.ini && h.fin >= p.fin)))
+          .filter((d) => horasDe(d, sec).some((h) => sesionesTramo(ctx.periodos, dia, h.ini, h.fin).some((x) => pers.some((p) => Math.abs(aMin(p.ini) - x.a) <= 2 && Math.abs(aMin(p.fin) - x.b) <= 2))))
           .filter((d) => (pres.has(d.id) ? pres.get(d.id)!.has(ti) : paginaDestino(k, pers[0].ini, pers[0].turno) === ti));
         const final: string[] = [];
         const puestos = new Set<string>();
-        for (const e of agruparNombres(P.lineas(celda), docentes)) {
+        for (const e of agruparNombres(P.lineas(celda), todos)) {
           const d = e.dueno;
-          if (!d) { final.push(...e.lineas); continue; }
+          if (!d || d.delCentro) { final.push(...e.lineas); continue; }
           if (esperados.includes(d) || cubre(d, sec, col)) {
             // Se respeta cómo estaba escrito salvo que haya cambiado (p. ej., a quién sustituye)
-            if (!puestos.has(d.id)) { final.push(...(coinciden(e.lineas, [d]) ? e.lineas : lineasDocente(d))); puestos.add(d.id); }
+            if (!puestos.has(d.id)) { final.push(...(coinciden(e.lineas, [d], todos) ? e.lineas : lineasDocente(d))); puestos.add(d.id); }
             continue;
           }
           const clave = P.dia + '|' + ti + '|' + etq + '|' + col.ini + '|' + d.id;
           const quitado = decisiones.get(clave) ?? T.turno === 'noche';
           res.sobran.push({ clave, docente: d.nombre, seccion: sec, fila: etqTxt, hora: col.ini + '–' + col.fin, turno: T.turno, quitado });
           // Si se deja, y es la misma persona, se escribe como la tiene la app (p. ej., ya no sustituye a nadie)
-          if (!quitado) final.push(...(e.por === 'nombre' && !coinciden(e.lineas, [d]) ? lineasDocente(d) : e.lineas));
+          if (!quitado) final.push(...(e.por === 'nombre' && !coinciden(e.lineas, [d], todos) ? lineasDocente(d) : e.lineas));
         }
         for (const d of esperados) if (!puestos.has(d.id)) { final.push(...lineasDocente(d)); if (!d.nombreParte?.trim()) sinNombre.add(d.nombre); }
         cambiar(celda, final, { tipo: sec === 'GUARDIA' ? 'guardia' : 'permanencia', fila: etqTxt, hora: col.ini + '–' + col.fin, turno: T.turno });
@@ -498,8 +496,9 @@ export function planificar(P: ParteAbierto, ctx: Contexto, w: number, decisiones
   // Grupos con clase de noche ese día que no salen en el parte (se llaman distinto)
   const enNoche = new Set(tablas.filter((T) => T.turno === 'noche').flatMap((T) => T.filas.map((f) => (f.length ? claveTxt(P.lineas(f[0]).join(' ')) : ''))));
   if (enNoche.size) for (const g of ctx.datos.grupos) {
-    const noche = g.franjas.some((f) => aMin(f.fin) > aMin('18:10') + 30);
-    if (g.dias.includes(dia) && noche && !enNoche.has(claveTxt(nombreGrupo(g))))
+    if (g.delCentro || turnoGrupo(g) !== 'noche') continue;
+    const hay = g.modulos.some((m) => m.desde <= fecha && fecha <= m.hasta && diasModulo(g, m).includes(dia));
+    if (hay && !enNoche.has(claveTxt(nombreGrupo(g))))
       res.avisos.push('El grupo ' + g.nombre + ' no está en la noche del parte como «' + nombreGrupo(g) + '». Cambia cómo aparece en el parte (en Grupos) para que se rellene.');
   }
   for (const n of sinNombre) res.avisos.push('Pongo a ' + n + ' como «' + n.toUpperCase() + '»: falta cómo aparece en el parte.');
@@ -521,102 +520,6 @@ export function nombreNuevo(nombre: string, fecha: string): string {
     : limpio.replace(/(\.(docx|odt))$/i, '_' + dm + '$1');
 }
 
-// ---------- Aprender de los partes ----------
-
-export interface Sugerencia {
-  clave: string;
-  que: 'nombre' | 'sustituye' | 'aula';
-  docente?: string; // id
-  grupo?: string;
-  modulo?: string; // id
-  valor: string;
-  texto: string;
-  veces: number; // cuántas veces aparece así (se elige la más repetida)
-}
-
-const palabras = (s: string) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z]+/).filter((w) => w.length >= 3);
-const parecido = (d: Docente, txt: string) => { const a = palabras(d.nombre), b = palabras(txt); return b.filter((w) => a.some((x) => x.startsWith(w) || w.startsWith(x))).length; };
-
-/**
- * Lo que los partes subidos dicen y la app no sabe: cómo aparece un docente que no tiene nombre
- * para el parte, a quién sustituye y el aula de un módulo que no la tiene.
- * Solo mira las clases de la noche de tus grupos y en la fecha de cada parte.
- */
-export function aprender(lista: ParteAbierto[], ctx: Contexto): Sugerencia[] {
-  const out = new Map<string, Sugerencia>();
-  const poner = (x: Omit<Sugerencia, 'veces'>) => {
-    const k = x.clave + '|' + x.valor;
-    const y = out.get(k);
-    if (y) y.veces++; else out.set(k, { ...x, veces: 1 });
-  };
-  const docentes = ctx.datos.docentes;
-  for (const P of lista) {
-    if (P.dia == null || !P.fecha) continue;
-    for (const T of estructura(P)) {
-      if (T.turno !== 'noche') continue;
-      for (const fila of T.filas) {
-        if (!fila.length) continue;
-        const etq = claveTxt(P.lineas(fila[0]).join(' '));
-        const g = ctx.datos.grupos.find((x) => claveTxt(nombreGrupo(x)) === etq);
-        if (!g) continue;
-        for (const col of T.cols) {
-          const celda = fila[col.j];
-          if (!celda || P.cubierta(celda)) continue;
-          const lin = P.lineas(celda).filter((l) => l && !esGuion(l));
-          const m = lin.length ? moduloEn(g, P.fecha, P.dia, col) : null;
-          if (!m || claveModulo(m.codigo) !== claveModulo(lin[0])) continue;
-          const ca = celdaAulaDe(P, fila, col.j);
-          const la = ca ? P.lineas(ca).filter((l) => l && !esGuion(l)) : [];
-          if (!m.aula.trim() && la.length) poner({ clave: 'a|' + m.id, que: 'aula', grupo: g.id, modulo: m.id, valor: la.join(' / '), texto: m.codigo + ' (' + g.nombre + ') está en el aula ' + la.join(' / ') });
-          const docs = m.docentes.map((id) => ctx.docente(id)).filter(Boolean) as Docente[];
-          const ents = agruparNombres(lin.slice(1), docentes);
-          // Los ya reconocidos: ¿sustituyen a alguien que la app no sabe?
-          for (const e of ents) {
-            const d = e.dueno;
-            const { entre } = separar(e.lineas);
-            if (d && docs.includes(d) && entre.trim() && claveTxt(entre) !== claveTxt(d.sustituye || '') && !clavesDocente(d).some((c) => claveTxt(entre).includes(c)))
-              poner({ clave: 's|' + d.id, que: 'sustituye', docente: d.id, valor: entre.trim(), texto: d.nombre + ' sustituye a ' + entre.trim() });
-          }
-          // Los que no tienen nombre para el parte
-          const anotar = (d: Docente, e: Entrada) => {
-            const { nombre, entre } = separar(e.lineas);
-            const n = nombre.replace(/\s+/g, ' ').trim();
-            if (!n) return;
-            poner({ clave: 'n|' + d.id, que: 'nombre', docente: d.id, valor: n, texto: d.nombre + ' aparece como «' + n + '»' });
-            if (entre.trim() && !d.sustituye) poner({ clave: 's|' + d.id, que: 'sustituye', docente: d.id, valor: entre.trim(), texto: d.nombre + ' sustituye a ' + entre.trim() });
-          };
-          for (const e of ents) if (e.dueno && e.por === 'nombre' && docs.includes(e.dueno) && !e.dueno.nombreParte?.trim()) anotar(e.dueno, e);
-          const libres = docs.filter((d) => !d.nombreParte?.trim() && !ents.some((e) => e.dueno === d));
-          let sueltas = ents.filter((e) => !e.dueno);
-          if (!libres.length || !sueltas.length) continue;
-          if (sueltas.length > 1 && sueltas.every((e) => e.lineas.length === 1 && !/\s/.test(e.lineas[0]))) sueltas = [{ lineas: [sueltas.map((e) => e.lineas[0]).join(' ')], dueno: null }];
-          if (libres.length === 1 && sueltas.length === 1) anotar(libres[0], sueltas[0]);
-          else for (const d of libres) {
-            // Desdobles: se reparte por las palabras del nombre
-            const pts = sueltas.map((e) => parecido(d, e.lineas.join(' ')));
-            const max = Math.max(...pts);
-            if (max > 0 && pts.filter((x) => x === max).length === 1) anotar(d, sueltas[pts.indexOf(max)]);
-          }
-        }
-      }
-    }
-  }
-  return elegirSugerencias([...out.values()]);
-}
-
-/** Junta sugerencias (de uno o varios partes) y deja, para cada cosa, el valor que más se repite. */
-export function elegirSugerencias(xs: Sugerencia[]): Sugerencia[] {
-  const suma = new Map<string, Sugerencia>();
-  for (const x of xs) {
-    const k = x.clave + '|' + x.valor;
-    const y = suma.get(k);
-    if (y) suma.set(k, { ...y, veces: y.veces + x.veces }); else suma.set(k, { ...x });
-  }
-  const mejor = new Map<string, Sugerencia>();
-  for (const x of suma.values()) { const y = mejor.get(x.clave); if (!y || x.veces > y.veces) mejor.set(x.clave, x); }
-  return [...mejor.values()];
-}
-
 // ---------- Vista previa ----------
 
 export interface CeldaVista { aula: string[]; texto: string[]; cambio: boolean; antes?: string[]; aulaAntes?: string[] }
@@ -634,7 +537,7 @@ export function vista(P: ParteAbierto, plan: Plan, ctx: Contexto): TablaVista[] 
       const etq = P.lineas(f[0]).filter(Boolean).join(' ');
       const k = claveTxt(etq);
       const sec = FILAS[k];
-      const tuya = !sec && T.turno === 'noche' && ctx.datos.grupos.some((g) => claveTxt(nombreGrupo(g)) === k);
+      const tuya = !sec && T.turno === 'noche' && !!grupoNoche(ctx, k);
       return {
         etiqueta: etq, tipo: sec || (tuya ? 'clase' : 'otra'), tuya,
         celdas: T.cols.map((c) => {
@@ -654,8 +557,7 @@ export function vista(P: ParteAbierto, plan: Plan, ctx: Contexto): TablaVista[] 
 /** Abre un parte, calcula lo que cambia para la semana `w` y lo aplica (listo para ver y guardar). */
 export async function prepararParte(nombre: string, bytes: Uint8Array, ctx: Contexto, w: number, decisiones?: Map<string, boolean>, xml?: Xml) {
   const P = await abrirParte(nombre, bytes, xml);
-  const sugerencias = aprender([P], ctx);
   const plan = planificar(P, ctx, w, decisiones);
   aplicar(P, plan);
-  return { P, plan, sugerencias, tablas: vista(P, plan, ctx), nombreNuevo: plan.fecha ? nombreNuevo(nombre, plan.fecha) : nombre };
+  return { P, plan, tablas: vista(P, plan, ctx), nombreNuevo: plan.fecha ? nombreNuevo(nombre, plan.fecha) : nombre };
 }

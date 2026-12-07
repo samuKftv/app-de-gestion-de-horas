@@ -1,7 +1,7 @@
 // Cálculos: el horario de un docente en una semana, sus horas, choques y el cuadrante de guardias.
 import { addDays, Calendario, type Semana } from './curso.ts';
-import { chocan, horasTramo, sesionesNoche, type Sesion } from './horario.ts';
-import { nuevoId, type Datos, type Docente, type Grupo, type Hora, type Modulo, type TipoHora } from './modelo.ts';
+import { aMin, chocan, horasTramo, sesionesNoche, type Sesion } from './horario.ts';
+import { aulasDe, diasModulo, nuevoId, type Datos, type Docente, type Grupo, type Hora, type Modulo, type TipoHora } from './modelo.ts';
 
 export interface Bloque {
   key: string;
@@ -60,7 +60,7 @@ export function semanaDocente(ctx: Contexto, d: Docente, w: number): SemanaDocen
   const bloques: Bloque[] = [];
   // Módulos, sacados del horario de los grupos
   for (const { m, g } of modulosDe(ctx, d.id)) {
-    for (const dia of g.dias) {
+    for (const dia of diasModulo(g, m)) {
       const fecha = s.dias[dia];
       if (!fecha || fecha < m.desde || fecha > m.hasta) continue;
       for (const fid of m.franjas) {
@@ -193,7 +193,7 @@ export function cuadranteNoche(ctx: Contexto, w: number): Celda[][] {
   const dias: Celda[][] = [];
   for (let dia = 0; dia < 4; dia++) {
     const fila: Celda[] = sesionesNoche(ctx.periodos, dia).map((ses) => ({ dia, ses, guardias: [], permanencias: [] }));
-    for (const d of ctx.datos.docentes) for (const h of d.horas) {
+    for (const d of ctx.datos.docentes) for (const h of d.delCentro ? [] : d.horas) {
       if (h.dia !== dia || !vigente(h, s)) continue;
       const sec = ctx.tipo(h.tipo).parte;
       if (sec !== 'GUARDIA' && sec !== 'PERMANENCIA') continue;
@@ -205,11 +205,43 @@ export function cuadranteNoche(ctx: Contexto, w: number): Celda[][] {
   return dias;
 }
 
+/** Módulo que da un grupo una fecha (día `dia`) en un tramo de horas (el de una franja o una columna del parte). */
+export function moduloEn(g: Grupo, fecha: string, dia: number, ini: string, fin: string, margen = 5): Modulo | null {
+  return g.modulos.find((m) => m.desde <= fecha && fecha <= m.hasta && diasModulo(g, m).includes(dia) && m.franjas.some((fid) => {
+    const f = g.franjas.find((x) => x.id === fid);
+    return f && aMin(f.ini) <= aMin(ini) + margen && aMin(f.fin) >= aMin(fin) - margen;
+  })) || null;
+}
+
+/** ¿Coinciden dos módulos del mismo grupo en algún día, franja y fecha? */
+export function sePisan(g: Grupo, a: Modulo, b: Modulo): boolean {
+  if (a.id === b.id || a.desde > b.hasta || b.desde > a.hasta) return false;
+  if (!diasModulo(g, a).some((d) => diasModulo(g, b).includes(d))) return false;
+  const fr = (m: Modulo) => m.franjas.map((id) => g.franjas.find((f) => f.id === id)).filter(Boolean) as { ini: string; fin: string }[];
+  return fr(a).some((x) => fr(b).some((y) => aMin(x.ini) < aMin(y.fin) && aMin(y.ini) < aMin(x.fin)));
+}
+
+/** Aulas ocupadas un día de la semana `w`: cada clase con su hora, grupo y módulo. */
+export interface Ocupacion { aula: string; ini: string; fin: string; grupo: Grupo; modulo: Modulo }
+export function ocupacion(ctx: Contexto, w: number, dia: number): Ocupacion[] {
+  const fecha = ctx.semana(w).dias[dia];
+  const out: Ocupacion[] = [];
+  if (!fecha) return out;
+  for (const g of ctx.datos.grupos) for (const m of g.modulos) {
+    if (m.desde > fecha || m.hasta < fecha || !diasModulo(g, m).includes(dia)) continue;
+    for (const fid of m.franjas) {
+      const f = g.franjas.find((x) => x.id === fid);
+      if (f) for (const aula of aulasDe(m.aula)) out.push({ aula, ini: f.ini, fin: f.fin, grupo: g, modulo: m });
+    }
+  }
+  return out;
+}
+
 /** Cambios de módulo (empiezan o acaban) en una semana. */
 export function cambiosSemana(ctx: Contexto, w: number): { g: Grupo; m: Modulo; que: 'empieza' | 'acaba'; fecha: string }[] {
   const s = ctx.semana(w);
   const out: { g: Grupo; m: Modulo; que: 'empieza' | 'acaba'; fecha: string }[] = [];
-  for (const g of ctx.datos.grupos) for (const m of g.modulos) {
+  for (const g of ctx.datos.grupos) for (const m of g.delCentro ? [] : g.modulos) {
     if (m.desde >= s.lunes && m.desde <= s.domingo && m.desde > ctx.datos.config.curso.inicio) out.push({ g, m, que: 'empieza', fecha: m.desde });
     if (m.hasta >= s.lunes && m.hasta <= s.domingo && m.hasta < ctx.datos.config.curso.fin) out.push({ g, m, que: 'acaba', fecha: m.hasta });
   }

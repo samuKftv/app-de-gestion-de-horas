@@ -1,12 +1,12 @@
 // Estado de la interfaz: pantalla, semana y selección (se recuerda en el enlace interno).
 import { useEffect, useState } from 'preact/hooks';
 
-export type Pantalla = 'semana' | 'docentes' | 'grupos' | 'parte' | 'ajustes';
+export type Pantalla = 'semana' | 'docentes' | 'grupos' | 'aulas' | 'parte' | 'ajustes';
 export interface UI { pantalla: Pantalla; w: number | null; docente: string; grupo: string; msg: string; msgMal: boolean }
 
 const leerHash = (): Partial<UI> => {
   const [p, sel] = location.hash.replace(/^#\/?/, '').split('/');
-  const pantalla = (['semana', 'docentes', 'grupos', 'parte', 'ajustes'] as Pantalla[]).includes(p as Pantalla) ? (p as Pantalla) : 'semana';
+  const pantalla = (['semana', 'docentes', 'grupos', 'aulas', 'parte', 'ajustes'] as Pantalla[]).includes(p as Pantalla) ? (p as Pantalla) : 'semana';
   return { pantalla, ...(pantalla === 'docentes' && sel ? { docente: decodeURIComponent(sel) } : {}), ...(pantalla === 'grupos' && sel ? { grupo: decodeURIComponent(sel) } : {}) };
 };
 

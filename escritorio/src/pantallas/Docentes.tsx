@@ -6,7 +6,8 @@ import { anadir, hueco, modulosDe, primerChoque, reemplazar, semanaDocente, type
 import { fCorta, rango } from '../lib/curso.ts';
 import { cambiar, deshacer, estado, useEstado } from '../lib/datos.ts';
 import { DIAS, DIAS_C, aMin, encajar, hm, turnoDe, type Turno } from '../lib/horario.ts';
-import { nuevoId, type Docente } from '../lib/modelo.ts';
+import { nuevoId, type Docente, type Hora } from '../lib/modelo.ts';
+import { claveTxt } from '../lib/parte.ts';
 import { decir, setUI, useUI } from '../ui.ts';
 
 const PX = 1; // píxeles por minuto
@@ -14,7 +15,7 @@ let editarAlAbrir = '';
 
 export function nuevoDocente() {
   const id = nuevoId();
-  cambiar({ docentes: [{ id, nombre: 'Docente nuevo', nombreParte: '', minimo: 18, horas: [] }] }, 'Docente nuevo');
+  cambiar({ docentes: [{ id, nombre: 'Docente nuevo', nombreParte: 'DOCENTE NUEVO', minimo: 18, horas: [] }] }, 'Docente nuevo');
   editarAlAbrir = id;
   setUI({ pantalla: 'docentes', docente: id, msg: '' });
 }
@@ -26,7 +27,7 @@ export function Docentes({ w }: { w: number }) {
   const E = useEstado();
   const U = useUI();
   const ctx = E.ctx!;
-  const d = ctx.docente(U.docente) || E.datos!.docentes[0];
+  const d = ctx.docente(U.docente) || E.datos!.docentes.find((x) => !x.delCentro) || E.datos!.docentes[0];
   const [editando, setEditando] = useState(editarAlAbrir);
   const [pend, setPend] = useState<Obj | null>(null);
   const { arr, empezar } = useArrastre<Dato>();
@@ -125,19 +126,30 @@ export function Docentes({ w }: { w: number }) {
           <span class="mut sm">{s.sinClase ? 'Semana sin clase' : 'Semana ' + (w + 1)} · {rango(s.lunes, s.viernes)}</span>
           <h1 class="ttl">{d.nombre}</h1>
           <div class="fila mut sm" style={{ marginTop: '6px' }}>
-            <span>En el parte: <b style={{ color: 'var(--tx)' }}>{d.nombreParte || '—'}</b>{d.sustituye && <> (sustituye a <b style={{ color: 'var(--tx)' }}>{d.sustituye}</b>)</>}</span>
+            <span>
+              {d.delCentro ? 'Del centro: sale de los partes, para consultar' : 'De la noche'}
+              {d.nombreParte && claveTxt(d.nombreParte) !== claveTxt(d.nombre) && <> · en el parte: <b style={{ color: 'var(--tx)' }}>{d.nombreParte}</b></>}
+              {d.sustituye && <> · sustituye a <b style={{ color: 'var(--tx)' }}>{d.sustituye}</b></>}
+            </span>
             <button class="btn link sm" onClick={() => setEditando(d.id)}><Icono n="lapiz" t={13} /> Editar</button>
           </div>
         </div>
-        <div class="fila" style={{ gap: '14px' }}>
-          <Anillo valor={sd.total} min={d.minimo} t={64} texto />
-          <div class="sm">
-            <div style={{ color: 'var(--hi)', fontWeight: 600 }}>{fmtH(sd.total)} de {d.minimo} h</div>
-            <div class={sd.total < d.minimo ? '' : 'mut'} style={sd.total < d.minimo ? { color: 'var(--warn)' } : undefined}>
-              {sd.total < d.minimo ? 'Le faltan ' + fmtH(d.minimo - sd.total) + ' h' : sd.total > d.minimo ? 'Tiene ' + fmtH(sd.total - d.minimo) + ' h de más' : 'Justo su mínimo'}
+        {d.minimo > 0 ? (
+          <div class="fila" style={{ gap: '14px' }}>
+            <Anillo valor={sd.total} min={d.minimo} t={64} texto />
+            <div class="sm">
+              <div style={{ color: 'var(--hi)', fontWeight: 600 }}>{fmtH(sd.total)} de {d.minimo} h</div>
+              <div class={sd.total < d.minimo ? '' : 'mut'} style={sd.total < d.minimo ? { color: 'var(--warn)' } : undefined}>
+                {sd.total < d.minimo ? 'Le faltan ' + fmtH(d.minimo - sd.total) + ' h' : sd.total > d.minimo ? 'Tiene ' + fmtH(sd.total - d.minimo) + ' h de más' : 'Justo su mínimo'}
+              </div>
             </div>
           </div>
-        </div>
+        ) : (
+          <div class="sm" style={{ textAlign: 'right' }}>
+            <div style={{ color: 'var(--hi)', fontWeight: 600 }}>{fmtH(sd.total)} h esta semana</div>
+            <div class="mut">Sin mínimo</div>
+          </div>
+        )}
       </div>
 
       <div class="hdr" style={{ alignItems: 'center' }}>
@@ -237,34 +249,84 @@ function conCarriles(bs: Bloque[]): { b: Bloque; l: number; n: number }[] {
 
 const hmMin = (m: number) => Math.floor(m / 60) + ':' + String(Math.round(m % 60)).padStart(2, '0');
 
+const unicos = (xs: string[]) => { const v = new Set<string>(); return xs.filter((x) => x && !v.has(claveTxt(x)) && !!v.add(claveTxt(x))); };
+const mismaHora = (a: Hora, b: Hora) => a.tipo === b.tipo && a.dia === b.dia && a.ini === b.ini && a.fin === b.fin && (a.desde || '') === (b.desde || '') && (a.hasta || '') === (b.hasta || '');
+
 function EditarDocente({ d, cerrar }: { d: Docente; cerrar: () => void }) {
   const E = useEstado();
   const [nombre, setNombre] = useState(d.nombre);
-  const [parte, setParte] = useState(d.nombreParte);
   const [sust, setSust] = useState(d.sustituye || '');
   const [otros, setOtros] = useState((d.otrosNombres || []).join(', '));
   const [minimo, setMinimo] = useState(String(d.minimo));
+  const [centro, setCentro] = useState(!!d.delCentro);
   const [borrar, setBorrar] = useState(false);
+  const [mismo, setMismo] = useState('');
   const mods = modulosDe(E.ctx!, d.id);
+  const resto = E.datos!.docentes.filter((x) => x.id !== d.id);
+  const otro = resto.find((x) => x.id === mismo);
+
   const guardar = (e: Event) => {
     e.preventDefault();
-    const n = nombre.trim() || 'Sin nombre';
-    cambiar({ docentes: [{ ...d, nombre: n, nombreParte: parte.trim().toUpperCase(), sustituye: sust.trim().replace(/^\(|\)$/g, '').trim().toUpperCase() || undefined, otrosNombres: otros.split(',').map((x) => x.trim().toUpperCase()).filter(Boolean), minimo: Math.max(0, +minimo || 0) }] }, 'Datos de ' + n);
+    const n = nombre.trim().replace(/\s+/g, ' ') || 'Sin nombre';
+    // El nombre es el del parte: si cambia, lo de antes queda como otra forma de escribirlo
+    const parte = n !== d.nombre || !d.nombreParte ? n.toLocaleUpperCase('es') : d.nombreParte;
+    const antes = d.nombreParte && claveTxt(d.nombreParte) !== claveTxt(parte) ? [d.nombreParte] : [];
+    const otrosN = unicos([...otros.split(',').map((x) => x.trim().toUpperCase()), ...antes]).filter((x) => claveTxt(x) !== claveTxt(parte));
+    cambiar({ docentes: [{ ...d, nombre: n, nombreParte: parte, sustituye: sust.trim().replace(/^\(|\)$/g, '').trim().toUpperCase() || undefined, otrosNombres: otrosN, minimo: Math.max(0, +minimo || 0), delCentro: centro || undefined }] }, 'Datos de ' + n);
     decir('Guardados los datos de ' + n + '.');
     cerrar();
   };
+
+  // Dos fichas de la misma persona: se queda la otra, con los módulos, las horas y los nombres de esta
+  const juntar = (o: Docente) => {
+    const grupos = E.datos!.grupos.filter((g) => g.modulos.some((m) => m.docentes.includes(d.id)))
+      .map((g) => ({ ...g, modulos: g.modulos.map((m) => (m.docentes.includes(d.id) ? { ...m, docentes: [...new Set(m.docentes.map((x) => (x === d.id ? o.id : x)))] } : m)) }));
+    const junto: Docente = {
+      ...o,
+      horas: [...o.horas, ...d.horas.filter((h) => !o.horas.some((z) => mismaHora(h, z)))],
+      extras: [...(o.extras || []), ...(d.extras || [])],
+      otrosNombres: unicos([...(o.otrosNombres || []), d.nombreParte, ...(d.otrosNombres || [])]).filter((x) => claveTxt(x) !== claveTxt(o.nombreParte)),
+      sustituye: o.sustituye || d.sustituye,
+      minimo: Math.max(o.minimo, d.minimo),
+      delCentro: (o.delCentro && d.delCentro) || undefined,
+    };
+    if (!junto.extras!.length) delete junto.extras;
+    cambiar({ docentes: [junto], grupos, borrarDocentes: [d.id] }, d.nombre + ' junto con ' + o.nombre);
+    decir(d.nombre + ' y ' + o.nombre + ' eran la misma persona: ahora es una sola ficha. Puedes deshacerlo.');
+    setUI({ docente: o.id });
+    cerrar();
+  };
+
+  const opcion = (x: Docente) => <option key={x.id} value={x.id}>{x.nombre}</option>;
   return (
     <Ventana titulo="Datos del docente" cerrar={cerrar}>
       <form class="det" onSubmit={guardar}>
-        <label class="campo">Nombre<input class="inp" value={nombre} onInput={(e) => setNombre(e.currentTarget.value)} autoFocus /></label>
-        <label class="campo">Cómo aparece en el parte de guardias<input class="inp" value={parte} placeholder={nombre.toUpperCase()} onInput={(e) => setParte(e.currentTarget.value)} /></label>
+        <label class="campo">Nombre (como sale en el parte)<input class="inp" value={nombre} onInput={(e) => setNombre(e.currentTarget.value)} autoFocus /><span class="mut sm">En el parte se escribe en mayúsculas: {nombre.trim().toLocaleUpperCase('es') || '—'}</span></label>
         <label class="campo">Sustituye a (si cubre una baja)<input class="inp" value={sust} placeholder="Nadie" onInput={(e) => setSust(e.currentTarget.value)} /><span class="mut sm">Sale debajo de su nombre, entre paréntesis, como en el parte.</span></label>
-        <label class="campo">También aparece como (separado por comas)<input class="inp" value={otros} placeholder="Otra forma de escribir su nombre" onInput={(e) => setOtros(e.currentTarget.value)} /><span class="mut sm">Para reconocerle en el parte si a veces lo escriben de otra forma.</span></label>
-        <label class="campo" style={{ maxWidth: '160px' }}>Mínimo de horas a la semana<input class="inp" type="number" min="0" max="40" step="0.5" value={minimo} onInput={(e) => setMinimo(e.currentTarget.value)} /></label>
+        <label class="campo">Otras formas de escribirlo (separadas por comas)<input class="inp" value={otros} placeholder="Ninguna" onInput={(e) => setOtros(e.currentTarget.value)} /><span class="mut sm">Para reconocerle en el parte si a veces lo escriben de otra forma.</span></label>
+        <div class="fila" style={{ gap: '18px', alignItems: 'flex-end' }}>
+          <label class="campo" style={{ maxWidth: '200px' }}>Mínimo de horas a la semana<input class="inp" type="number" min="0" max="40" step="0.5" value={minimo} onInput={(e) => setMinimo(e.currentTarget.value)} /></label>
+          <label class="ck" style={{ marginBottom: '9px' }}><input type="checkbox" checked={centro} onChange={(e) => setCentro(e.currentTarget.checked)} />Del centro (solo para consultar)</label>
+        </div>
+        {centro && <span class="mut sm" style={{ marginTop: '-6px' }}>No cuenta en los totales de la semana y el parte que se genera no le cambia de sitio.</span>}
         <div class="sm">
           <div class="mut" style={{ marginBottom: '4px' }}>Sus módulos (se cambian en Grupos)</div>
           {mods.length ? mods.map(({ m, g }) => <div key={m.id}><b>{m.codigo}</b> · {g.nombre} · del {fCorta(m.desde)} al {fCorta(m.hasta)}</div>) : <span class="mut">Ninguno</span>}
         </div>
+        {resto.length > 0 && (
+          <div class="campo">
+            <span>Es la misma persona que…</span>
+            <div class="fila">
+              <select class="inp" style={{ flex: 1, minWidth: 0 }} value={mismo} onChange={(e) => setMismo(e.currentTarget.value)}>
+                <option value="">Nadie: es otra persona</option>
+                <optgroup label="De la noche">{resto.filter((x) => !x.delCentro).map(opcion)}</optgroup>
+                {resto.some((x) => x.delCentro) && <optgroup label="Del centro">{resto.filter((x) => x.delCentro).map(opcion)}</optgroup>}
+              </select>
+              <button type="button" class="btn" disabled={!otro} onClick={() => otro && juntar(otro)}>Juntar</button>
+            </div>
+            {otro && <span class="mut sm">Se queda «{otro.nombre}» con los módulos, las horas y los nombres de esta ficha, y esta desaparece.</span>}
+          </div>
+        )}
         <div class="fila" style={{ justifyContent: 'space-between', marginTop: '6px' }}>
           {borrar
             ? <span class="fila"><span class="sm">¿Seguro?</span><button type="button" class="btn sm peligro" onClick={() => { cambiar({ borrarDocentes: [d.id] }, 'Docente borrado'); decir(d.nombre + ' borrado. Puedes deshacerlo.'); setUI({ docente: '' }); cerrar(); }}>Sí, borrar</button><button type="button" class="btn sm" onClick={() => setBorrar(false)}>No</button></span>

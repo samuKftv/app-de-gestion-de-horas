@@ -1,23 +1,28 @@
-// Parte de guardias: subes los partes de una semana y te devuelve uno por día para la semana elegida,
-// con la fecha nueva, las clases de la noche de tus grupos y tus docentes en guardia y permanencia.
+// Parte de guardias: subes los partes de una semana y
+// 1) te enseño lo que dicen que la app no sabe (docentes, grupos, aulas, guardias) para que lo apruebes;
+// 2) te devuelvo uno por día para la semana elegida, con la fecha nueva, las clases de la noche de tus
+//    grupos y tus docentes en guardia y permanencia.
 import { Fragment } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { NavSemana } from '../app.tsx';
 import { Icono } from '../componentes/comun.tsx';
 import { fLarga, rango } from '../lib/curso.ts';
 import { cambiar, useEstado } from '../lib/datos.ts';
 import { enEscritorio, guardarArchivos } from '../lib/escritorio.ts';
 import { DIAS, DIAS_C } from '../lib/horario.ts';
-import { clon } from '../lib/modelo.ts';
-import { abrirParte, elegirSugerencias, guardarParte, prepararParte, type ParteAbierto, type Plan, type Sugerencia, type TablaVista, type TurnoParte } from '../lib/parte.ts';
+import { abrirParte, guardarParte, prepararParte, type ParteAbierto, type Plan, type TablaVista, type TurnoParte } from '../lib/parte.ts';
+import { aplicarPropuestas, leerParte, revisar, SECCIONES, type Lectura, type Propuesta, type Revision } from '../lib/sincronizar.ts';
 import { decir, setUI, useUI } from '../ui.ts';
 
 interface Subido { nombre: string; bytes: Uint8Array }
-interface Dia { nombre: string; P: ParteAbierto; plan: Plan; tablas: TablaVista[]; nombreNuevo: string; sugerencias: Sugerencia[] }
+interface Dia { nombre: string; P: ParteAbierto; plan: Plan; tablas: TablaVista[]; nombreNuevo: string }
 
 // Los partes subidos se quedan mientras la app está abierta, aunque cambies de pantalla
 let SUBIDOS: Subido[] = [];
 let ERRORES: string[] = [];
+let LECTURAS: Lectura[] = [];
+let PASO: 1 | 2 | null = null;
+let ELECCION = new Map<string, boolean>();
 const DECISIONES = new Map<string, boolean>();
 
 const TURNOS: [TurnoParte, string][] = [['noche', 'Noche'], ['tarde', 'Tarde'], ['manana', 'Mañana']];
@@ -36,6 +41,11 @@ export function Parte({ w }: { w: number }) {
   const [cargando, setCargando] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [encima, setEncima] = useState(false);
+  const [lecturas, setLecturas] = useState<Lectura[]>(LECTURAS);
+  const [paso, setPasoE] = useState<1 | 2 | null>(PASO);
+  const setPaso = (p: 1 | 2) => { PASO = p; setPasoE(p); };
+  // Lo que dicen los partes comparado con la app (se rehace al aprobar)
+  const rev = useMemo(() => (lecturas.length ? revisar(lecturas, E.datos!) : null), [lecturas, E.datos]);
 
   // Se rehace al cambiar los partes, la semana, los datos o una decisión
   useEffect(() => {
@@ -70,6 +80,11 @@ export function Parte({ w }: { w: number }) {
     SUBIDOS = quedan;
     ERRORES = mal;
     DECISIONES.clear();
+    ELECCION = new Map();
+    PASO = null;
+    LECTURAS = await Promise.all(quedan.map(async (f) => leerParte(await abrirParte(f.nombre, f.bytes))));
+    setLecturas(LECTURAS);
+    setPasoE(null);
     setErrores(mal);
     setSubidos(quedan);
     setSel(0);
@@ -134,7 +149,7 @@ export function Parte({ w }: { w: number }) {
           <Icono n="parte" t={34} />
           <h2 class="sub">Sube los partes de una semana</h2>
           <p class="mut" style={{ maxWidth: '560px', margin: 0 }}>
-            Arrastra aquí los partes de lunes a viernes (.docx u .odt) o elígelos. Te devuelvo uno por día para la semana del <b style={{ color: 'var(--tx)' }}>{rango(s.lunes, s.viernes)}</b>, con la fecha nueva, las clases de la noche de tus grupos según los módulos que toquen y tus docentes en guardia y permanencia. Lo demás queda igual.
+            Arrastra aquí los partes de lunes a viernes (.docx u .odt) o elígelos. Primero te enseño lo que dicen que la app no sabe (docentes, grupos, aulas y guardias) para que lo apruebes. Luego te devuelvo uno por día para la semana del <b style={{ color: 'var(--tx)' }}>{rango(s.lunes, s.viernes)}</b>, con la fecha nueva, las clases de la noche de tus grupos y tus docentes en guardia y permanencia. La mañana y la tarde quedan igual.
           </p>
           <button class="btn pri" onClick={elegir} disabled={cargando}>{cargando ? 'Leyendo…' : 'Elegir partes'}</button>
         </section>
@@ -143,7 +158,8 @@ export function Parte({ w }: { w: number }) {
   }
 
   const dia = dias?.[Math.min(sel, dias.length - 1)];
-  const sugerencias = elegirSugerencias(dias?.flatMap((d) => d.sugerencias) || []);
+  const pendientes = rev?.propuestas.length || 0;
+  const pasoVer = paso ?? (pendientes ? 1 : 2);
   const total = dias?.reduce((n, d) => n + d.plan.cambios.filter((c) => c.tipo !== 'fecha').length, 0) ?? 0;
 
   return (
@@ -161,8 +177,16 @@ export function Parte({ w }: { w: number }) {
       </div>
       {msg}
       {errores.map((e) => <div key={e} class="aviso mal">{e}</div>)}
-      {sugerencias.length > 0 && <Aprendido lista={sugerencias} />}
-      {!dias ? <div class="vacio">Preparando los partes…</div> : (
+      <div class="pasos" role="tablist" aria-label="Pasos">
+        <button role="tab" aria-selected={pasoVer === 1} class={'paso' + (pasoVer === 1 ? ' on' : '') + (!pendientes ? ' hecho' : '')} onClick={() => setPaso(1)}>
+          <span class="nm">{pendientes ? '1' : <Icono n="ok" t={13} />}</span>Revisar lo que dicen los partes
+          {pendientes > 0 && <span class="cnt si" style={{ marginLeft: 0 }}>{pendientes}</span>}
+        </button>
+        <button role="tab" aria-selected={pasoVer === 2} class={'paso' + (pasoVer === 2 ? ' on' : '')} onClick={() => setPaso(2)}>
+          <span class="nm">2</span>Partes del {rango(s.lunes, s.viernes)}
+        </button>
+      </div>
+      {pasoVer === 1 ? (rev && <Revisar rev={rev} seguir={() => setPaso(2)} />) : !dias ? <div class="vacio">Preparando los partes…</div> : (
         <>
           <div class="seg" role="tablist" aria-label="Día">
             {dias.map((d, i) => {
@@ -291,49 +315,98 @@ function Rejilla({ tablas, soloFilas }: { tablas: TablaVista[]; soloFilas: boole
   );
 }
 
-/** Lo que los partes enseñan a la app: nombres, sustituciones y aulas. */
-function Aprendido({ lista }: { lista: Sugerencia[] }) {
+/** Paso 1: lo que dicen los partes y la app no sabe. Se marca, se aprueba y se puede deshacer. */
+function Revisar({ rev, seguir }: { rev: Revision; seguir: () => void }) {
   const E = useEstado();
-  const [quitadas, setQuitadas] = useState<Set<string>>(new Set());
-  const elegidas = lista.filter((x) => !quitadas.has(x.clave));
-  function guardar() {
-    const datos = E.datos!;
-    const docentes = new Map<string, (typeof datos.docentes)[number]>();
-    const grupos = new Map<string, (typeof datos.grupos)[number]>();
-    for (const x of elegidas) {
-      if (x.docente) {
-        const d = docentes.get(x.docente) || clon(datos.docentes.find((y) => y.id === x.docente)!);
-        if (x.que === 'nombre') d.nombreParte = x.valor.toUpperCase();
-        if (x.que === 'sustituye') d.sustituye = x.valor.toUpperCase();
-        docentes.set(d.id, d);
-      } else if (x.grupo && x.modulo) {
-        const g = grupos.get(x.grupo) || clon(datos.grupos.find((y) => y.id === x.grupo)!);
-        const m = g.modulos.find((y) => y.id === x.modulo);
-        if (m) m.aula = x.valor;
-        grupos.set(g.id, g);
-      }
+  const [el, setEl] = useState<Map<string, boolean>>(ELECCION);
+  const porId = new Map(rev.propuestas.map((p) => [p.id, p]));
+  const marcada = (p?: Propuesta) => !!p && (el.get(p.id) ?? p.marcada);
+  // Marcar algo marca lo que necesita (el docente nuevo de un módulo); desmarcarlo desmarca lo que depende de ello
+  const poner = (ids: string[], v: boolean) => {
+    const m = new Map(el);
+    const pila = [...ids];
+    while (pila.length) {
+      const id = pila.pop()!;
+      if (!ids.includes(id) && (m.get(id) ?? porId.get(id)?.marcada) === v) continue;
+      m.set(id, v);
+      if (v) pila.push(...(porId.get(id)?.necesita || []).filter((n) => !(m.get(n) ?? porId.get(n)?.marcada)));
+      else pila.push(...rev.propuestas.filter((q) => q.necesita.includes(id) && (m.get(q.id) ?? q.marcada)).map((q) => q.id));
     }
-    cambiar({ docentes: [...docentes.values()], grupos: [...grupos.values()] }, 'Datos del parte');
-    decir('Guardado en la app. Puedes deshacerlo.');
-  }
+    ELECCION = m;
+    setEl(m);
+  };
+  const elegidas = new Set(rev.propuestas.filter((p) => marcada(p) && p.necesita.every((n) => marcada(porId.get(n)))).map((p) => p.id));
+  const aprobar = () => {
+    const c = aplicarPropuestas(E.datos!, rev.propuestas, elegidas);
+    const n = elegidas.size;
+    cambiar(c, n + (n === 1 ? ' cambio' : ' cambios') + ' de los partes');
+    ELECCION = new Map();
+    setEl(ELECCION);
+    decir('Aprobados ' + n + (n === 1 ? ' cambio' : ' cambios') + '. Si algo no te convence, «Deshacer» (en Semana, Docentes o Grupos) lo quita de golpe.');
+    seguir();
+  };
+  if (!rev.propuestas.length) return (
+    <section class="panel sec" aria-label="Revisar">
+      <h2 class="sub">La app ya sabe todo lo que dicen estos partes</h2>
+      {rev.avisos.map((a) => <p key={a} class="mut sm" style={{ margin: '6px 0 0' }}>{a}</p>)}
+      <button class="btn pri" style={{ marginTop: '12px' }} onClick={seguir}>Ver los partes</button>
+    </section>
+  );
+  const lista = (ps: Propuesta[]) => (
+    <div class="rv">
+      {ps.map((p) => (
+        <label key={p.id} class={'pr' + (!p.marcada ? ' contra' : '')}>
+          <input type="checkbox" checked={marcada(p)} onChange={(e) => poner([p.id], e.currentTarget.checked)} />
+          <span class="tx">{p.titulo}
+            {p.detalle.slice(0, 6).map((d, i) => <span key={i} class="dt">{d}</span>)}
+            {p.detalle.length > 6 && <span class="dt">…</span>}
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+  const todas = (ps: Propuesta[], etiqueta: string) => {
+    const n = ps.filter((p) => elegidas.has(p.id)).length;
+    return (
+      <label class="ck sm"><input type="checkbox" checked={n === ps.length} ref={(x) => { if (x) x.indeterminate = n > 0 && n < ps.length; }}
+        onChange={(e) => poner(ps.map((p) => p.id), e.currentTarget.checked)} aria-label={etiqueta} />{n} de {ps.length}</label>
+    );
+  };
+  const boton = <button class="btn pri" onClick={aprobar} disabled={!elegidas.size}>Aprobar {elegidas.size} {elegidas.size === 1 ? 'cambio' : 'cambios'}</button>;
   return (
-    <section class="panel sec" aria-label="Lo que he visto en tus partes">
+    <section class="panel sec" aria-label="Revisar lo que dicen los partes">
       <div class="hd">
         <div>
-          <h2 class="sub">He visto en tus partes cosas que la app no sabe</h2>
-          <span class="mut sm">Si las guardas, los partes saldrán con ellas.</span>
+          <h2 class="sub">Lo que dicen los partes y la app no tiene</h2>
+          <span class="mut sm">Marca lo que quieras guardar y apruébalo. Lo que contradice algo que pusiste tú sale sin marcar.</span>
         </div>
-        <button class="btn pri sm" onClick={guardar} disabled={!elegidas.length}>Guardar {elegidas.length === lista.length ? 'todo' : elegidas.length} en la app</button>
+        <span class="fila"><button class="btn" onClick={seguir}>Ahora no</button>{boton}</span>
       </div>
-      <div class="fila" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '6px' }}>
-        {lista.map((x) => (
-          <label key={x.clave} class="ck">
-            <input type="checkbox" checked={!quitadas.has(x.clave)} onChange={(e) => setQuitadas((q) => { const n = new Set(q); if (e.currentTarget.checked) n.delete(x.clave); else n.add(x.clave); return n; })} />
-            {x.texto}
-          </label>
-        ))}
-      </div>
+      {rev.avisos.map((a) => <div key={a} class="aviso" style={{ marginBottom: '8px' }}><span>{a}</span></div>)}
+      {SECCIONES.map(([k, titulo, desc]) => {
+        const ps = rev.propuestas.filter((p) => p.seccion === k);
+        if (!ps.length) return null;
+        if (k === 'centro') {
+          const dn = ps.filter((p) => p.id.startsWith('nd|')).length, gn = ps.filter((p) => p.id.startsWith('ga|') || p.id.startsWith('gc|')).length;
+          const resto = ps.length - dn - gn;
+          return (
+            <div key={k}>
+              <div class="rvh"><h3 class="sub3">{titulo}</h3><span class="mut sm">{desc}</span>{todas(ps, 'Todo lo del centro')}</div>
+              <details class="lista">
+                <summary>{[dn ? dn + (dn === 1 ? ' docente' : ' docentes') : '', gn ? gn + (gn === 1 ? ' grupo' : ' grupos') : '', resto ? resto + ' cambios más' : ''].filter(Boolean).join(', ')} · ver uno a uno</summary>
+                {lista(ps)}
+              </details>
+            </div>
+          );
+        }
+        return (
+          <div key={k}>
+            <div class="rvh"><h3 class="sub3">{titulo}</h3><span class="mut sm">{desc}</span>{todas(ps, 'Todo: ' + titulo)}</div>
+            {lista(ps)}
+          </div>
+        );
+      })}
+      <div class="fila" style={{ justifyContent: 'flex-end', marginTop: '14px' }}><button class="btn" onClick={seguir}>Ahora no</button>{boton}</div>
     </section>
   );
 }
-

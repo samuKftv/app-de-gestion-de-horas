@@ -4,7 +4,10 @@ import { Anillo, DialogoPregunta, Icono, fmtH } from './componentes/comun.tsx';
 import { semanaDocente } from './lib/calculo.ts';
 import { cambiar, useEstado, type Estado } from './lib/datos.ts';
 import { buscarActualizacion, copiaDelDia, type Actualizacion } from './lib/escritorio.ts';
-import { corto, type Tema } from './lib/modelo.ts';
+import { corto, NOMBRE_TURNO, turnoGrupo, type Docente, type Grupo, type Tema } from './lib/modelo.ts';
+import { claveTxt } from './lib/parte.ts';
+import type { Contexto } from './lib/calculo.ts';
+import { Aulas } from './pantallas/Aulas.tsx';
 import { Ajustes } from './pantallas/Ajustes.tsx';
 import { Docentes, nuevoDocente } from './pantallas/Docentes.tsx';
 import { Entrar, Importar } from './pantallas/Entrar.tsx';
@@ -28,7 +31,7 @@ export function App() {
   return <Principal E={E} cls={cls} />;
 }
 
-const NAV: [Pantalla, string][] = [['semana', 'Semana'], ['docentes', 'Docentes'], ['grupos', 'Grupos'], ['parte', 'Parte de guardias'], ['ajustes', 'Ajustes']];
+const NAV: [Pantalla, string][] = [['semana', 'Semana'], ['docentes', 'Docentes'], ['grupos', 'Grupos'], ['aulas', 'Aulas'], ['parte', 'Parte de guardias'], ['ajustes', 'Ajustes']];
 
 function Principal({ E, cls }: { E: Estado; cls: string }) {
   const U = useUI();
@@ -47,43 +50,8 @@ function Principal({ E, cls }: { E: Estado; cls: string }) {
   const cambiarTema = () => cambiar({ config: { ...E.datos!.config, tema: oscuroAhora ? 'claro' : 'oscuro' } }, 'Tema', false);
 
   let contexto = null;
-  if (U.pantalla === 'docentes') {
-    const cur = U.docente || E.datos!.docentes[0]?.id;
-    contexto = (
-      <div class="ctx">
-        <div class="lbl">Docentes</div>
-        {E.datos!.docentes.map((d) => {
-          const t = semanaDocente(ctx, d, w).total;
-          const bajo = d.minimo > 0 && t < d.minimo;
-          return (
-            <button key={d.id} class={'who' + (d.id === cur ? ' on' : '')} aria-current={d.id === cur ? 'true' : undefined} onClick={() => setUI({ docente: d.id, msg: '' })}>
-              <Anillo valor={t} min={d.minimo} />
-              <span>{corto(d.nombre)}</span>
-              <span class={'n' + (bajo ? ' low' : '')}>{fmtH(t)}/{d.minimo}</span>
-            </button>
-          );
-        })}
-        <button class="btn link" style={{ margin: '6px 8px' }} onClick={() => nuevoDocente()}><Icono n="mas" t={14} /> Nuevo docente</button>
-      </div>
-    );
-  } else if (U.pantalla === 'grupos') {
-    const cur = U.grupo || E.datos!.grupos[0]?.id;
-    contexto = (
-      <div class="ctx">
-        <div class="lbl">Grupos</div>
-        {E.datos!.grupos.map((g) => {
-          const s = ctx.semana(w);
-          const cambia = g.modulos.some((m) => (m.desde >= s.lunes && m.desde <= s.domingo) || (m.hasta >= s.lunes && m.hasta <= s.domingo) || (!m.aula && m.hasta >= s.lunes));
-          return (
-            <button key={g.id} class={'grp' + (g.id === cur ? ' on' : '')} aria-current={g.id === cur ? 'true' : undefined} onClick={() => setUI({ grupo: g.id, msg: '' })}>
-              <span>{g.nombre}</span>{cambia && <span class="flag" title="Hay cambios cerca o falta aula" />}
-            </button>
-          );
-        })}
-        <button class="btn link" style={{ margin: '6px 8px' }} onClick={() => nuevoGrupo()}><Icono n="mas" t={14} /> Nuevo grupo</button>
-      </div>
-    );
-  }
+  if (U.pantalla === 'docentes') contexto = <ListaDocentes docentes={E.datos!.docentes} ctx={ctx} w={w} cur={U.docente || E.datos!.docentes.find((d) => !d.delCentro)?.id || E.datos!.docentes[0]?.id} />;
+  else if (U.pantalla === 'grupos') contexto = <ListaGrupos grupos={E.datos!.grupos} ctx={ctx} w={w} cur={U.grupo || E.datos!.grupos.find((g) => !g.delCentro)?.id || E.datos!.grupos[0]?.id} />;
 
   return (
     <div class={cls}>
@@ -112,6 +80,7 @@ function Principal({ E, cls }: { E: Estado; cls: string }) {
         {U.pantalla === 'semana' && <Semana w={w} />}
         {U.pantalla === 'docentes' && <Docentes w={w} />}
         {U.pantalla === 'grupos' && <Grupos w={w} />}
+        {U.pantalla === 'aulas' && <Aulas w={w} />}
         {U.pantalla === 'parte' && <Parte w={w} />}
         {U.pantalla === 'ajustes' && <Ajustes />}
       </main>
@@ -140,5 +109,88 @@ export function NavSemana({ w }: { w: number }) {
       <button onClick={() => setUI({ w: Math.min(n - 1, w + 1), msg: '' })} aria-label="Semana siguiente" disabled={w >= n - 1}><Icono n="der" t={15} /></button>
       {w !== hoy && <button onClick={() => setUI({ w: hoy, msg: '' })}>Hoy</button>}
     </div>
+  );
+}
+
+const encaja = (q: string, ...t: string[]) => !q || t.some((x) => claveTxt(x).includes(q));
+
+/** Docentes: los tuyos (con sus horas) y, plegados, los del centro. Con buscador. */
+function ListaDocentes({ docentes, ctx, w, cur }: { docentes: Docente[]; ctx: Contexto; w: number; cur?: string }) {
+  const [q, setQ] = useState('');
+  const k = claveTxt(q);
+  const tuyos = docentes.filter((d) => !d.delCentro && encaja(k, d.nombre, d.nombreParte));
+  const centro = docentes.filter((d) => d.delCentro && encaja(k, d.nombre, d.nombreParte));
+  const enCentro = docentes.some((d) => d.delCentro && d.id === cur);
+  return (
+    <div class="ctx">
+      <div class="lbl">Docentes</div>
+      {docentes.length > 8 && <Buscador q={q} setQ={setQ} />}
+      {tuyos.map((d) => {
+        const t = semanaDocente(ctx, d, w).total;
+        const bajo = d.minimo > 0 && t < d.minimo;
+        return (
+          <button key={d.id} class={'who' + (d.id === cur ? ' on' : '')} aria-current={d.id === cur ? 'true' : undefined} onClick={() => setUI({ docente: d.id, msg: '' })}>
+            <Anillo valor={t} min={d.minimo} />
+            <span>{corto(d.nombre)}</span>
+            <span class={'n' + (bajo ? ' low' : '')}>{fmtH(t)}{d.minimo > 0 ? '/' + d.minimo : ' h'}</span>
+          </button>
+        );
+      })}
+      {k && !tuyos.length && !centro.length && <span class="mut sm" style={{ padding: '4px 12px' }}>Nadie se llama así.</span>}
+      <button class="btn link" style={{ margin: '6px 8px' }} onClick={() => nuevoDocente()}><Icono n="mas" t={14} /> Nuevo docente</button>
+      {centro.length > 0 && (
+        <details class="plg" open={!!k || enCentro}>
+          <summary class="lbl">Del centro ({centro.length})</summary>
+          {centro.map((d) => (
+            <button key={d.id} class={'who cen' + (d.id === cur ? ' on' : '')} aria-current={d.id === cur ? 'true' : undefined} onClick={() => setUI({ docente: d.id, msg: '' })}>
+              <span>{d.nombre}</span>
+            </button>
+          ))}
+        </details>
+      )}
+    </div>
+  );
+}
+
+/** Grupos: los tuyos de la noche y, plegados por turno, los del centro. */
+function ListaGrupos({ grupos, ctx, w, cur }: { grupos: Grupo[]; ctx: Contexto; w: number; cur?: string }) {
+  const [q, setQ] = useState('');
+  const k = claveTxt(q);
+  const s = ctx.semana(w);
+  const boton = (g: Grupo) => {
+    const cambia = !g.delCentro && g.modulos.some((m) => (m.desde >= s.lunes && m.desde <= s.domingo) || (m.hasta >= s.lunes && m.hasta <= s.domingo) || (!m.aula && m.hasta >= s.lunes));
+    return (
+      <button key={g.id} class={'grp' + (g.id === cur ? ' on' : '') + (g.delCentro ? ' cen' : '')} aria-current={g.id === cur ? 'true' : undefined} onClick={() => setUI({ grupo: g.id, msg: '' })}>
+        <span>{g.nombre}</span>{cambia && <span class="flag" title="Hay cambios cerca o falta aula" />}
+      </button>
+    );
+  };
+  const tuyos = grupos.filter((g) => !g.delCentro && encaja(k, g.nombre, g.nombreParte));
+  const centro = grupos.filter((g) => g.delCentro && encaja(k, g.nombre, g.nombreParte));
+  return (
+    <div class="ctx">
+      <div class="lbl">Grupos</div>
+      {grupos.length > 8 && <Buscador q={q} setQ={setQ} />}
+      {tuyos.map(boton)}
+      <button class="btn link" style={{ margin: '6px 8px' }} onClick={() => nuevoGrupo()}><Icono n="mas" t={14} /> Nuevo grupo</button>
+      {(['tarde', 'manana', 'noche'] as const).map((t) => {
+        const gs = centro.filter((g) => turnoGrupo(g) === t);
+        if (!gs.length) return null;
+        return (
+          <details key={t} class="plg" open={!!k || gs.some((g) => g.id === cur)}>
+            <summary class="lbl">{NOMBRE_TURNO[t]} · del centro ({gs.length})</summary>
+            {gs.map(boton)}
+          </details>
+        );
+      })}
+    </div>
+  );
+}
+
+function Buscador({ q, setQ }: { q: string; setQ: (q: string) => void }) {
+  return (
+    <label class="busca"><Icono n="buscar" t={14} />
+      <input class="inp sm" type="search" value={q} placeholder="Buscar" aria-label="Buscar" onInput={(e) => setQ(e.currentTarget.value)} />
+    </label>
   );
 }

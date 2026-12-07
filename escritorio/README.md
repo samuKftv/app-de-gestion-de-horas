@@ -12,7 +12,13 @@ de la noche, las guardias y el parte de guardias.
   cambia la fecha, las clases de la noche de tus grupos (según los módulos de cada fecha) y
   a tus docentes en las filas GUARDIA y PERMANENCIA. Quien sustituye a alguien de baja sale
   con el sustituido debajo, entre paréntesis. Lo demás del documento no se toca.
-- `src/pantallas/`: Semana, Docentes, Grupos, Parte de guardias y Ajustes.
+- `src/lib/sincronizar.ts`: lee los partes enteros (mañana, tarde y noche) y propone lo que
+  la app no tiene: docentes nuevos, nombres como salen en el parte, sustituciones, fichas
+  repetidas, módulos y aulas de los grupos, guardias y permanencias. Nada cambia hasta que
+  se aprueba; lo que contradice algo puesto a mano sale sin marcar. Los grupos y docentes
+  de la mañana y la tarde quedan «del centro»: para consultar, y el parte no los toca.
+- `src/pantallas/`: Semana, Docentes, Grupos, Aulas (ocupadas y libres en cada sesión),
+  Parte de guardias (primero revisar y aprobar, luego los partes de la semana) y Ajustes.
 - `src-tauri/`: la app de escritorio (ventana, actualizaciones, archivos).
 
 Los datos se guardan en Firebase (Firestore, proyecto `app-de-gestion-de-horas`)
