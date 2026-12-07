@@ -19,11 +19,13 @@
     "@tauri-apps/plugin-process": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.14.1",
     "firebase": "^13.4.0",
+    "jszip": "^3.10.2",
     "preact": "^10.29.8"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
     "@tauri-apps/cli": "^2.13.0",
+    "@xmldom/xmldom": "^0.9.12",
     "typescript": "^7.0.2",
     "vite": "^8.4.1"
   }

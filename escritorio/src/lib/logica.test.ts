@@ -118,3 +118,87 @@ test('traer los datos de la web anterior', async () => {
   assert.ok(d.config.tipos.some((t) => t.nombre === 'Clase externa'), 'tipo nuevo creado');
   assert.equal(p.extras?.[0].horas, 2);
 });
+
+// ---------- Parte de guardias (documento inventado, con los docentes de la demostración) ----------
+
+const docx = async (tablas: string[][][]) => {
+  const { default: JSZip } = await import('jszip');
+  const p = (t: string) => `<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:t>${t}</w:t></w:r></w:p>`;
+  const tc = (t: string) => `<w:tc>${(t ? t.split(' / ') : ['']).map(p).join('')}</w:tc>`;
+  const cuerpo = tablas.map((f) => `<w:tbl>${f.map((c) => `<w:tr>${c.map(tc).join('')}</w:tr>`).join('')}</w:tbl>`).join('<w:p/>');
+  const z = new JSZip();
+  z.file('[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>');
+  z.file('word/document.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${cuerpo}</w:body></w:document>`);
+  return z.generateAsync({ type: 'uint8array' });
+};
+const xmlNode = async () => {
+  const { DOMParser, XMLSerializer } = await import('@xmldom/xmldom');
+  return { parser: () => new DOMParser() as unknown as globalThis.DOMParser, serializer: () => new XMLSerializer() as unknown as globalThis.XMLSerializer };
+};
+const G = '---------------------------', A = '-----';
+const lunesNoche = [
+  ['TURNO DE NOCHE', 'DÍA: LUNES', 'FECHA : 07-12-2026'],
+  ['LECTIVAS', 'AULA', '18:10-19:05', '', 'AULA', '19:05-20:00', '', 'AULA', '20:00-20:55', ''],
+  ['1º ESTÉTICA', '9', 'IJK / ANA MARTÍN', '', '9', 'IJK / ANA MARTÍN', '', '1', 'IMH / BRUNO / DÍAZ', ''],
+  ['2º PELUQUERÍA', 'T1C', 'CRM / DANIEL ORTEGA', '', 'T1C', 'CRM / DANIEL ORTEGA', '', '7', 'PUQ / FERNANDO LEÓN', ''],
+  ['OTRO GRUPO', '3', 'XYZ / ALGUIEN DE FUERA', '', A, G, '', A, G, ''],
+  ['PERMANENCIA', '', '', '', '', '', '', '', '', ''],
+  ['GUARDIA', '', 'BRUNO DÍAZ / ELENA SUÁREZ / PERSONA AJENA', '', '', 'ANA MARTÍN / HUGO RIVAS', '', '', 'DANIEL ORTEGA / (OTRA PERSONA)', ''],
+];
+const lunesTarde = [
+  ['TURNO DE TARDE', 'DÍA: LUNES', 'FECHA :07-12-2026'],
+  ['LECTIVAS', 'AULA', '17:15 – 18:10', '', 'AULA', '18:10 – 19:05', ''],
+  ['GUARDIA', '', 'CARMEN GIL (N)', '', '', 'ELENA SUÁREZ / PERSONA AJENA', ''],
+];
+
+test('parte: rehace la noche y tus docentes', async () => {
+  const P = await import('./parte.ts');
+  const xml = await xmlNode();
+  const datos = datosDemo();
+  datos.docentes.find((d) => d.id === 'hug')!.sustituye = 'PERSONA X';
+  datos.docentes.find((d) => d.id === 'dan')!.nombreParte = 'DANIEL ORTEGA';
+  const ctx = new Contexto(datos);
+  const w = ctx.cal.semanaDe('2026-12-14');
+  const bytes = await docx([lunesTarde, lunesNoche]);
+  const parte = await P.abrirParte('ffd05d5a-1.LUNES_07-12.docx', bytes, xml);
+  assert.equal(parte.dia, 0);
+  assert.equal(parte.fecha, '2026-12-07');
+  const plan = P.planificar(parte, ctx, w);
+  const de = (fila: string, hora: string, tipo = 'clase') => plan.cambios.find((c) => c.fila === fila && c.hora.startsWith(hora) && (c.tipo === tipo || fila === c.tipo.toUpperCase()))?.lineas;
+  assert.equal(plan.cambios.filter((c) => c.tipo === 'fecha').length, 2);
+  assert.equal(de('1º ESTÉTICA', '18:10'), undefined, 'mismo módulo y docente: no se toca');
+  assert.equal(de('1º ESTÉTICA', '18:10', 'aula'), undefined, '«Aula 9» es el 9 del parte');
+  assert.equal(de('1º ESTÉTICA', '20:00'), undefined, '«BRUNO» / «DÍAZ» en dos líneas también es él');
+  assert.deepEqual(de('2º PELUQUERÍA', '20:00'), ['PVS', 'FERNANDO LEÓN'], 'el 14 empieza PVS');
+  assert.equal(plan.cambios.some((c) => c.fila === 'OTRO GRUPO'), false, 'los grupos que no son tuyos no se tocan');
+  assert.equal(de('GUARDIA', '18:10'), undefined);
+  assert.deepEqual(de('GUARDIA', '19:05'), ['HUGO RIVAS', '(PERSONA X)', 'FERNANDO LEÓN'], 'Ana sobra en la noche y se quita; Hugo sustituye');
+  assert.deepEqual(de('GUARDIA', '20:00'), ['DANIEL ORTEGA', 'ANA MARTÍN'], 'Daniel ya no sustituye a nadie');
+  assert.deepEqual(plan.sobran.map((s) => [s.docente, s.turno, s.quitado]), [['Carmen Gil', 'tarde', false], ['Ana Martín', 'noche', true]]);
+  // Decidir lo contrario
+  const otro = P.planificar(await P.abrirParte('x.docx', bytes, xml), ctx, w, new Map([[plan.sobran[1].clave, false]]));
+  assert.deepEqual(otro.cambios.find((c) => c.fila === 'GUARDIA' && c.hora.startsWith('19:05'))!.lineas, ['ANA MARTÍN', 'HUGO RIVAS', '(PERSONA X)', 'FERNANDO LEÓN']);
+  // Se escribe y, al leerlo de nuevo, ya no hay nada que cambiar
+  P.aplicar(parte, plan);
+  const nuevo = await P.abrirParte('n.docx', await P.guardarParte(parte, xml), xml);
+  assert.equal(nuevo.fecha, '2026-12-14');
+  const otra = P.planificar(nuevo, ctx, w);
+  assert.deepEqual(otra.cambios.map((c) => c.fila + c.hora), []);
+  assert.equal(P.nombreNuevo('ffd05d5a-1.LUNES_07-12.docx', '2026-12-14'), '1.LUNES_14-12.docx');
+  assert.equal(P.nombreNuevo('Parte martes.odt', '2026-12-15'), 'Parte martes_15-12.odt');
+  const vista = P.vista(nuevo, otra, ctx);
+  assert.equal(vista.length, 2);
+  assert.ok(vista[1].filas.find((f) => f.etiqueta === '2º PELUQUERÍA')!.tuya);
+});
+
+test('parte: aprende lo que falta', async () => {
+  const P = await import('./parte.ts');
+  const datos = datosDemo();
+  const bru = datos.docentes.find((d) => d.id === 'bru')!;
+  bru.nombreParte = '';
+  datos.grupos[0].modulos[1].aula = '';
+  const ctx = new Contexto(datos);
+  const parte = await P.abrirParte('lunes.docx', await docx([lunesNoche]), await xmlNode());
+  const s = P.aprender([parte], ctx).map((x) => [x.que, x.valor]);
+  assert.deepEqual(s, [['aula', '1'], ['nombre', 'BRUNO DÍAZ']]);
+});

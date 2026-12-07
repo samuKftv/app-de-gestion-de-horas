@@ -45,6 +45,7 @@ export interface Docente {
   id: string;
   nombre: string;
   nombreParte: string; // como aparece en el parte de guardias
+  sustituye?: string; // a quién sustituye (sale debajo, entre paréntesis)
   otrosNombres?: string[];
   minimo: number;
   horas: Hora[];

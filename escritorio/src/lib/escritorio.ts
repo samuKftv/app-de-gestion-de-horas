@@ -93,3 +93,34 @@ export async function versionApp(): Promise<string> {
   const { getVersion } = await import('@tauri-apps/api/app');
   return getVersion();
 }
+
+const TIPOS_DOC: Record<string, string> = {
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  odt: 'application/vnd.oasis.opendocument.text',
+};
+
+/**
+ * Guarda varios archivos. En la app se elige una carpeta y se escriben ahí (devuelve la carpeta);
+ * en el navegador se descargan uno tras otro. Devuelve null si se cancela.
+ */
+export async function guardarArchivos(archivos: { nombre: string; bytes: Uint8Array }[]): Promise<string | null> {
+  if (!enEscritorio()) {
+    for (const [i, f] of archivos.entries()) {
+      const a = document.createElement('a');
+      const ext = f.nombre.split('.').pop()!.toLowerCase();
+      a.href = URL.createObjectURL(new Blob([f.bytes as BlobPart], { type: TIPOS_DOC[ext] || 'application/octet-stream' }));
+      a.download = f.nombre;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      if (i < archivos.length - 1) await new Promise((ok) => setTimeout(ok, 350));
+    }
+    return 'Descargas';
+  }
+  const { open } = await import('@tauri-apps/plugin-dialog');
+  const carpeta = await open({ directory: true, multiple: false, title: 'Elige dónde guardar los partes' });
+  if (!carpeta || Array.isArray(carpeta)) return null;
+  const fs = await import('@tauri-apps/plugin-fs');
+  const { join } = await import('@tauri-apps/api/path');
+  for (const f of archivos) await fs.writeFile(await join(carpeta, f.nombre), f.bytes);
+  return carpeta;
+}
