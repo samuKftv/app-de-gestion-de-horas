@@ -8,6 +8,10 @@ de la noche, las guardias y el parte de guardias.
 - `src/lib/`: la lógica sin interfaz (horario del centro, calendario del curso,
   cálculo de horas, cambios «solo esta semana / en adelante», nube y copias).
   Se prueba con `npm test`.
+- `src/lib/parte.ts`: lee los partes del centro (.docx / .odt) y los rehace para otra semana:
+  cambia la fecha, las clases de la noche de tus grupos (según los módulos de cada fecha) y
+  a tus docentes en las filas GUARDIA y PERMANENCIA. Quien sustituye a alguien de baja sale
+  con el sustituido debajo, entre paréntesis. Lo demás del documento no se toca.
 - `src/pantallas/`: Semana, Docentes, Grupos, Parte de guardias y Ajustes.
 - `src-tauri/`: la app de escritorio (ventana, actualizaciones, archivos).
 

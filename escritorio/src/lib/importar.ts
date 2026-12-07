@@ -76,10 +76,13 @@ export function convertir(curso: Viejo | null, grupos: Viejo[], profesores: Viej
       if (a.hasta) e.hasta = domingo(a.hasta);
       return e;
     });
+    // «NOMBRE APELLIDO (OTRA PERSONA)»: el nombre y, entre paréntesis, a quién sustituye
+    const np = String(p.nombreParte || '').replace(/\s+/g, ' ').trim().match(/^(.*?)\s*(?:\(([^)]*)\)?)?$/)!;
     const d: Docente = {
-      id: p.id, nombre: (p.nombre || 'Sin nombre').trim(), nombreParte: (p.nombreParte || '').trim() || (p.nombre || '').toUpperCase(),
+      id: p.id, nombre: (p.nombre || 'Sin nombre').trim(), nombreParte: np[1].trim(),
       minimo: p.minimo === '' || p.minimo == null ? 0 : +p.minimo, horas,
     };
+    if (np[2]?.trim()) d.sustituye = np[2].trim();
     if (extras.length) d.extras = extras;
     if (p.otrosNombres?.length) d.otrosNombres = p.otrosNombres;
     return d;
@@ -87,7 +90,7 @@ export function convertir(curso: Viejo | null, grupos: Viejo[], profesores: Viej
 
   const ids = new Set(docentes.map((d) => d.id));
   const nuevosGrupos: Grupo[] = grupos.map((g) => ({
-    id: g.id, nombre: (g.nombre || 'Grupo').trim(), nombreParte: (g.nombreParte || '').trim(),
+    id: g.id, nombre: (g.nombre || 'Grupo').trim(), nombreParte: (g.nombreParte || '').trim() || NOMBRES_PARTE_GRUPO[g.id] || '',
     dias: (g.dias || [0, 1, 2, 3]).map(Number),
     franjas: (g.franjas || []).map((f: Viejo, i: number) => ({ id: f.id || 'f' + (i + 1), ini: f.ini, fin: f.fin, horas: f.horas !== '' && f.horas != null ? +f.horas : 0 })),
     modulos: (g.modulos || []).filter((m: Viejo) => m.desde).map((m: Viejo) => ({
@@ -98,3 +101,11 @@ export function convertir(curso: Viejo | null, grupos: Viejo[], profesores: Viej
   }));
   return { config, docentes, grupos: nuevosGrupos };
 }
+
+/** Cómo salían en el parte los grupos de la web anterior. */
+const NOMBRES_PARTE_GRUPO: Record<string, string> = {
+  'g-1-gm-estetica': '1º ESTÉTICA Y BELLEZA', 'g-2-gm-estetica': '2º ESTÉTICA Y BELLEZA',
+  'g-1-gm-peluqueria': '1º PELUQUERÍA', 'g-2-gm-peluqueria': '2º PELUQUERÍA',
+  'g-1-gm-confeccion': '1º CONFECCIÓN', 'g-2-gm-confeccion': '2º CONFECCIÓN',
+  'g-1-gs-estetica': '1ºESTÉTICA INTEGRAL', 'g-2-gs-estetica': '2ºESTÉTICA INTEGRAL',
+};

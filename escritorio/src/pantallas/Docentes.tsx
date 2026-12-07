@@ -125,7 +125,7 @@ export function Docentes({ w }: { w: number }) {
           <span class="mut sm">{s.sinClase ? 'Semana sin clase' : 'Semana ' + (w + 1)} · {rango(s.lunes, s.viernes)}</span>
           <h1 class="ttl">{d.nombre}</h1>
           <div class="fila mut sm" style={{ marginTop: '6px' }}>
-            <span>En el parte: <b style={{ color: 'var(--tx)' }}>{d.nombreParte || '—'}</b></span>
+            <span>En el parte: <b style={{ color: 'var(--tx)' }}>{d.nombreParte || '—'}</b>{d.sustituye && <> (sustituye a <b style={{ color: 'var(--tx)' }}>{d.sustituye}</b>)</>}</span>
             <button class="btn link sm" onClick={() => setEditando(d.id)}><Icono n="lapiz" t={13} /> Editar</button>
           </div>
         </div>
@@ -241,13 +241,15 @@ function EditarDocente({ d, cerrar }: { d: Docente; cerrar: () => void }) {
   const E = useEstado();
   const [nombre, setNombre] = useState(d.nombre);
   const [parte, setParte] = useState(d.nombreParte);
+  const [sust, setSust] = useState(d.sustituye || '');
+  const [otros, setOtros] = useState((d.otrosNombres || []).join(', '));
   const [minimo, setMinimo] = useState(String(d.minimo));
   const [borrar, setBorrar] = useState(false);
   const mods = modulosDe(E.ctx!, d.id);
   const guardar = (e: Event) => {
     e.preventDefault();
     const n = nombre.trim() || 'Sin nombre';
-    cambiar({ docentes: [{ ...d, nombre: n, nombreParte: parte.trim().toUpperCase(), minimo: Math.max(0, +minimo || 0) }] }, 'Datos de ' + n);
+    cambiar({ docentes: [{ ...d, nombre: n, nombreParte: parte.trim().toUpperCase(), sustituye: sust.trim().replace(/^\(|\)$/g, '').trim().toUpperCase() || undefined, otrosNombres: otros.split(',').map((x) => x.trim().toUpperCase()).filter(Boolean), minimo: Math.max(0, +minimo || 0) }] }, 'Datos de ' + n);
     decir('Guardados los datos de ' + n + '.');
     cerrar();
   };
@@ -256,6 +258,8 @@ function EditarDocente({ d, cerrar }: { d: Docente; cerrar: () => void }) {
       <form class="det" onSubmit={guardar}>
         <label class="campo">Nombre<input class="inp" value={nombre} onInput={(e) => setNombre(e.currentTarget.value)} autoFocus /></label>
         <label class="campo">Cómo aparece en el parte de guardias<input class="inp" value={parte} placeholder={nombre.toUpperCase()} onInput={(e) => setParte(e.currentTarget.value)} /></label>
+        <label class="campo">Sustituye a (si cubre una baja)<input class="inp" value={sust} placeholder="Nadie" onInput={(e) => setSust(e.currentTarget.value)} /><span class="mut sm">Sale debajo de su nombre, entre paréntesis, como en el parte.</span></label>
+        <label class="campo">También aparece como (separado por comas)<input class="inp" value={otros} placeholder="Otra forma de escribir su nombre" onInput={(e) => setOtros(e.currentTarget.value)} /><span class="mut sm">Para reconocerle en el parte si a veces lo escriben de otra forma.</span></label>
         <label class="campo" style={{ maxWidth: '160px' }}>Mínimo de horas a la semana<input class="inp" type="number" min="0" max="40" step="0.5" value={minimo} onInput={(e) => setMinimo(e.currentTarget.value)} /></label>
         <div class="sm">
           <div class="mut" style={{ marginBottom: '4px' }}>Sus módulos (se cambian en Grupos)</div>

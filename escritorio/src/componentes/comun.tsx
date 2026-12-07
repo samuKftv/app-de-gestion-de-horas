@@ -15,6 +15,8 @@ const P: Record<string, string> = {
   deshacer: 'M9 7 4 12l5 5M4 12h11a5 5 0 0 1 0 10h-3',
   izq: 'M15 5l-7 7 7 7',
   der: 'M9 5l7 7-7 7',
+  abajo: 'M5 9l7 7 7-7',
+  bajar: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   sol: 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4',
   luna: 'M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z',
   papelera: 'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14',
