@@ -249,3 +249,46 @@ select.inp{cursor:pointer}
 .seg.mini button{padding:4px 10px;font-size:12.5px}
 details.lista summary{cursor:pointer;color:var(--tx2);font-size:13px;font-weight:500}
 details.lista .it{font-size:12.5px}
+/* Barra lateral: buscador y listas plegadas del centro */
+.busca{display:flex;align-items:center;gap:6px;margin:0 8px 6px;padding:0 4px 0 8px;border:1px solid var(--line2);border-radius:9px;background:var(--sunk);color:var(--mut)}
+.busca .inp{border:0;background:transparent;padding:5px 4px}
+.busca .inp:focus{outline:0}
+.busca:focus-within{outline:2px solid var(--acc);outline-offset:-1px}
+details.plg summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px}
+details.plg summary::-webkit-details-marker{display:none}
+details.plg summary::before{content:'';width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+details.plg[open] summary::before{transform:rotate(45deg)}
+.who.cen,.grp.cen{font-size:13px;color:var(--tx2);padding:5px 12px}
+.who.cen.on,.grp.cen.on{color:var(--hi)}
+/* Aulas */
+.aug{display:grid;gap:3px;font-size:11.5px;min-width:max-content}
+.aug .h{position:sticky;top:0;text-align:center;color:var(--tx2);font-weight:600;padding:4px 2px;font-variant-numeric:tabular-nums}
+.aug .h i{display:block;font-style:normal;font-weight:500;color:var(--mut);font-size:10.5px}
+.aug .l{display:flex;align-items:center;font:600 12.5px 'Space Grotesk',sans-serif;color:var(--hi);padding:0 6px;position:sticky;left:0;background:var(--panel)}
+.ac{min-height:34px;border-radius:7px;padding:4px 6px;display:flex;flex-direction:column;justify-content:center;gap:1px;line-height:1.2;overflow:hidden;text-align:left;border:0;font:inherit}
+.ac span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px}
+.ac b{font:700 11.5px 'Space Grotesk',sans-serif;margin-right:4px}
+.ac.libre{border:1.5px dashed color-mix(in srgb,var(--ok) 45%,transparent);background:transparent}
+.ac.oc{background:var(--accbg);color:var(--tx);cursor:pointer}
+.ac.oc.tuyo{background:var(--mod);color:var(--blktx)}
+.ac.doble{box-shadow:inset 0 0 0 2px var(--bad)}
+.ac.oc:hover{filter:brightness(1.08)}
+/* Revisar los cambios del parte */
+.pasos{display:flex;gap:8px;flex-wrap:wrap}
+.paso{display:flex;align-items:center;gap:10px;border:1px solid var(--line2);background:var(--sunk);color:var(--tx2);border-radius:12px;padding:9px 14px;font:500 13.5px Inter,sans-serif;cursor:pointer}
+.paso .nm{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--line2);color:var(--tx);font-size:12px;font-weight:700}
+.paso.on{border-color:var(--acc);color:var(--hi);background:var(--accbg)}
+.paso.on .nm{background:var(--acc);color:var(--acctx)}
+.paso.hecho .nm{background:var(--ok);color:var(--blktx)}
+.rv{display:flex;flex-direction:column;gap:2px}
+.rv .pr{display:flex;align-items:flex-start;gap:10px;padding:7px 4px;border-top:1px solid var(--line);font-size:13.5px;cursor:pointer}
+.rv .pr:first-child{border-top:0}
+.rv .pr input{margin-top:3px;accent-color:var(--acc);flex:none}
+.rv .pr .dt{display:block;color:var(--mut);font-size:12.5px;margin-top:2px}
+.rv .pr.contra .tx::after{content:'Contradice la app';margin-left:8px;padding:1px 7px;border-radius:9px;background:var(--warnbg);color:var(--warn);font-size:11px;font-weight:600;white-space:nowrap}
+.rvh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:14px 0 4px}
+.rvh .ck{margin-left:auto}
+.cen-nota{font-size:12px;color:var(--mut);margin-left:6px}
+.wk .c.clic{cursor:pointer}
+.wk .c.clic:hover{box-shadow:inset 0 0 0 1.5px var(--line2)}
+.wk .c.clic.new:hover{box-shadow:inset 0 0 0 1.5px var(--acc)}

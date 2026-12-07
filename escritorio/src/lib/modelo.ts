@@ -1,6 +1,6 @@
 // Tipos de datos de la app y valores con los que arranca.
 import type { Curso } from './curso.ts';
-import { periodosCentro, type Periodo } from './horario.ts';
+import { aMin, periodosCentro, type Periodo, type Turno } from './horario.ts';
 
 export type SeccionParte = 'LECTIVAS' | 'GUARDIA' | 'PERMANENCIA' | '';
 
@@ -50,6 +50,8 @@ export interface Docente {
   minimo: number;
   horas: Hora[];
   extras?: Extra[];
+  /** No es de la noche: sale de los partes y está para consultar (no se toca al hacer el parte). */
+  delCentro?: boolean;
 }
 
 export interface Franja { id: string; ini: string; fin: string; horas: number }
@@ -62,6 +64,8 @@ export interface Modulo {
   desde: string;
   hasta: string;
   franjas: string[];
+  /** Días en que se da (sin poner: los del grupo). */
+  dias?: number[];
 }
 
 export interface Grupo {
@@ -71,6 +75,9 @@ export interface Grupo {
   dias: number[];
   franjas: Franja[];
   modulos: Modulo[];
+  turno?: Turno;
+  /** De la mañana o la tarde: sale de los partes y está para consultar. */
+  delCentro?: boolean;
 }
 
 export interface Datos { config: Config; docentes: Docente[]; grupos: Grupo[] }
@@ -119,6 +126,29 @@ export const FRANJAS_NOCHE: Franja[] = [
   { id: 'f1', ini: '18:10', fin: '20:00', horas: 2 },
   { id: 'f2', ini: '20:00', fin: '22:45', horas: 3 },
 ];
+
+/** Días en que se da un módulo. */
+export const diasModulo = (g: Grupo, m: Modulo) => (m.dias && m.dias.length ? m.dias : g.dias);
+
+/** Turno de un grupo: el que tiene puesto o el de su primera franja. */
+export function turnoGrupo(g: Grupo): Turno {
+  if (g.turno) return g.turno;
+  const ini = Math.min(...g.franjas.map((f) => aMin(f.ini)), 24 * 60);
+  return ini >= aMin('18:10') ? 'noche' : ini >= aMin('14:00') ? 'tarde' : 'manana';
+}
+export const NOMBRE_TURNO: Record<Turno, string> = { manana: 'Mañana', tarde: 'Tarde', noche: 'Noche' };
+
+/** Aulas de un módulo, sin la palabra «Aula»: «Aula T1P / 2» → ['T1P', '2']. */
+export const aulasDe = (aula: string) => (aula || '').split('/').map((x) => x.trim().replace(/^aula\s+/i, '').trim()).filter((x) => x && !/^[-–—\s]+$/.test(x));
+
+const MINUSCULAS = new Set(['de', 'del', 'la', 'las', 'los', 'y', 'e']);
+/** «M.ª CARMEN DE LEÓN» → «M.ª Carmen de León» (para enseñar los nombres del parte). */
+export function nombrePropio(s: string): string {
+  return (s || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('es').split(' ').map((w, i) => {
+    if (i > 0 && MINUSCULAS.has(w)) return w;
+    return w.replace(/(?<=^|[-’'(.ªº/])\p{L}/gu, (b) => b.toLocaleUpperCase('es'));
+  }).join(' ');
+}
 
 /** Nombre corto para listas: «Ana Martín Ruiz» → «Ana M.» */
 export const corto = (nombre: string) => {

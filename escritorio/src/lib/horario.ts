@@ -111,6 +111,18 @@ export function cadenasDia(periodos: Periodo[], dia: number): Sesion[][] {
   return out;
 }
 
+/**
+ * Sesiones que ocupa un tramo: las de la cadena en la que empieza (el miércoles y el jueves,
+ * una hora de tarde de 18:00 a 19:40 no es la noche de 18:10 aunque se pisen).
+ */
+export function sesionesTramo(periodos: Periodo[], dia: number, ini: string, fin: string): Sesion[] {
+  const a = aMin(ini), b = aMin(fin);
+  const dentro = (s: Sesion) => s.a >= a - 2 && s.b <= b + 2;
+  const cs = cadenasDia(periodos, dia).filter((c) => c.some((s) => Math.abs(s.a - a) <= 2));
+  const c = cs.find((x) => x.some((s) => Math.abs(s.b - b) <= 2)) || cs[0];
+  return (c || sesionesDia(periodos, dia)).filter(dentro);
+}
+
 /** Cuántas horas cuenta un tramo: las sesiones que caben enteras en él, en la mejor cadena. */
 export function horasTramo(periodos: Periodo[], dia: number, ini: string, fin: string): number {
   const a = aMin(ini), b = aMin(fin);

@@ -25,7 +25,9 @@ export function Semana({ w }: { w: number }) {
   const papelera = useRef<HTMLDivElement>(null);
   const guaId = E.datos!.config.tipos.find((t) => t.parte === 'GUARDIA')?.id || 'gua';
 
-  const totales = E.datos!.docentes.map((d) => ({ d, t: semanaDocente(ctx, d, w).total }));
+  // Solo los tuyos: los del centro están para consultar
+  const tuyos = E.datos!.docentes.filter((d) => !d.delCentro);
+  const totales = tuyos.map((d) => ({ d, t: semanaDocente(ctx, d, w).total }));
   const faltan = s.sinClase ? [] : totales.filter((x) => x.d.minimo > 0 && x.t < x.d.minimo);
 
   const objetivo = (x: number, y: number, dato: Dato): Obj | null => {
@@ -82,9 +84,9 @@ export function Semana({ w }: { w: number }) {
 
   // Cosas que revisar esta semana
   const revisar: { t: string; ir?: () => void; txt?: string }[] = [];
-  for (const g of E.datos!.grupos) for (const m of g.modulos)
+  for (const g of E.datos!.grupos) for (const m of g.delCentro ? [] : g.modulos)
     if (!m.aula && m.desde <= s.domingo && m.hasta >= s.lunes) revisar.push({ t: m.codigo + ' (' + g.nombre + ') no tiene aula', ir: () => ir('grupos', { grupo: g.id }), txt: 'Ver' });
-  for (const d of E.datos!.docentes) {
+  for (const d of tuyos) {
     const bs = semanaDocente(ctx, d, w).bloques;
     for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
       const a = bs[i], b = bs[j];
