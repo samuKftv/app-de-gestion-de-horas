@@ -495,6 +495,13 @@ export function planificar(P: ParteAbierto, ctx: Contexto, w: number, decisiones
     }
   });
   for (const f of faltan) res.avisos.push('Falta el aula de ' + f + '.');
+  // Grupos con clase de noche ese día que no salen en el parte (se llaman distinto)
+  const enNoche = new Set(tablas.filter((T) => T.turno === 'noche').flatMap((T) => T.filas.map((f) => (f.length ? claveTxt(P.lineas(f[0]).join(' ')) : ''))));
+  if (enNoche.size) for (const g of ctx.datos.grupos) {
+    const noche = g.franjas.some((f) => aMin(f.fin) > aMin('18:10') + 30);
+    if (g.dias.includes(dia) && noche && !enNoche.has(claveTxt(nombreGrupo(g))))
+      res.avisos.push('El grupo ' + g.nombre + ' no está en la noche del parte como «' + nombreGrupo(g) + '». Cambia cómo aparece en el parte (en Grupos) para que se rellene.');
+  }
   for (const n of sinNombre) res.avisos.push('Pongo a ' + n + ' como «' + n.toUpperCase() + '»: falta cómo aparece en el parte.');
   return res;
 }
