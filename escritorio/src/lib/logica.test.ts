@@ -171,6 +171,7 @@ test('parte: rehace la noche y tus docentes', async () => {
   assert.equal(de('1º ESTÉTICA', '20:00'), undefined, '«BRUNO» / «DÍAZ» en dos líneas también es él');
   assert.deepEqual(de('2º PELUQUERÍA', '20:00'), ['PVS', 'FERNANDO LEÓN'], 'el 14 empieza PVS');
   assert.equal(plan.cambios.some((c) => c.fila === 'OTRO GRUPO'), false, 'los grupos que no son tuyos no se tocan');
+  assert.ok(plan.avisos.some((x) => x.includes('1º Estética Superior')), 'avisa del grupo que no está en el parte');
   assert.equal(de('GUARDIA', '18:10'), undefined);
   assert.deepEqual(de('GUARDIA', '19:05'), ['HUGO RIVAS', '(PERSONA X)', 'FERNANDO LEÓN'], 'Ana sobra en la noche y se quita; Hugo sustituye');
   assert.deepEqual(de('GUARDIA', '20:00'), ['DANIEL ORTEGA', 'ANA MARTÍN'], 'Daniel ya no sustituye a nadie');
