@@ -1,0 +1,144 @@
+// Estructura de la app: tema, entrada, barra lateral y pantallas.
+import { useEffect, useState } from 'preact/hooks';
+import { Anillo, DialogoPregunta, Icono, fmtH } from './componentes/comun.tsx';
+import { semanaDocente } from './lib/calculo.ts';
+import { cambiar, useEstado, type Estado } from './lib/datos.ts';
+import { buscarActualizacion, copiaDelDia, type Actualizacion } from './lib/escritorio.ts';
+import { corto, type Tema } from './lib/modelo.ts';
+import { Ajustes } from './pantallas/Ajustes.tsx';
+import { Docentes, nuevoDocente } from './pantallas/Docentes.tsx';
+import { Entrar, Importar } from './pantallas/Entrar.tsx';
+import { Grupos, nuevoGrupo } from './pantallas/Grupos.tsx';
+import { Parte } from './pantallas/Parte.tsx';
+import { Semana } from './pantallas/Semana.tsx';
+import { ir, setUI, useUI, type Pantalla } from './ui.ts';
+
+const CLASE_TEMA: Record<Tema, string> = { auto: 'auto', claro: 'light', oscuro: 'dark' };
+const temaLocal = (): Tema => { try { return (localStorage.getItem('cuadrante-tema') as Tema) || 'auto'; } catch { return 'auto'; } };
+
+export function App() {
+  const E = useEstado();
+  const tema = E.datos?.config.tema || temaLocal();
+  useEffect(() => { try { localStorage.setItem('cuadrante-tema', tema); } catch { /* nada */ } }, [tema]);
+  const cls = 'app ' + CLASE_TEMA[tema];
+  if (E.fase === 'cargando') return <div class={cls}><div class="carga" style={{ flex: 1 }}>Cargando…</div></div>;
+  if (E.fase === 'entrar') return <div class={cls}><div style={{ flex: 1 }}><Entrar /></div></div>;
+  if (E.fase === 'importar') return <div class={cls}><div style={{ flex: 1 }}><Importar /></div></div>;
+  if (E.fase === 'error' || !E.ctx) return <div class={cls}><div class="carga" style={{ flex: 1 }}>{E.error || 'Algo ha fallado.'}</div></div>;
+  return <Principal E={E} cls={cls} />;
+}
+
+const NAV: [Pantalla, string][] = [['semana', 'Semana'], ['docentes', 'Docentes'], ['grupos', 'Grupos'], ['parte', 'Parte de guardias'], ['ajustes', 'Ajustes']];
+
+function Principal({ E, cls }: { E: Estado; cls: string }) {
+  const U = useUI();
+  const ctx = E.ctx!;
+  const w = U.w ?? ctx.cal.actual();
+  const [act, setAct] = useState<Actualizacion | null>(null);
+  const [instalando, setInstalando] = useState(false);
+  useEffect(() => {
+    if (U.w == null) setUI({ w: ctx.cal.actual() });
+    buscarActualizacion().then(setAct, () => {});
+  }, []);
+  // Copia de seguridad diaria en este ordenador
+  useEffect(() => { if (!E.demo && E.datos) copiaDelDia(E.datos).catch(() => {}); }, [!!E.datos]);
+  const tema = E.datos!.config.tema;
+  const oscuroAhora = tema === 'oscuro' || (tema === 'auto' && !matchMedia('(prefers-color-scheme: light)').matches);
+  const cambiarTema = () => cambiar({ config: { ...E.datos!.config, tema: oscuroAhora ? 'claro' : 'oscuro' } }, 'Tema', false);
+
+  let contexto = null;
+  if (U.pantalla === 'docentes') {
+    const cur = U.docente || E.datos!.docentes[0]?.id;
+    contexto = (
+      <div class="ctx">
+        <div class="lbl">Docentes</div>
+        {E.datos!.docentes.map((d) => {
+          const t = semanaDocente(ctx, d, w).total;
+          const bajo = d.minimo > 0 && t < d.minimo;
+          return (
+            <button key={d.id} class={'who' + (d.id === cur ? ' on' : '')} aria-current={d.id === cur ? 'true' : undefined} onClick={() => setUI({ docente: d.id, msg: '' })}>
+              <Anillo valor={t} min={d.minimo} />
+              <span>{corto(d.nombre)}</span>
+              <span class={'n' + (bajo ? ' low' : '')}>{fmtH(t)}/{d.minimo}</span>
+            </button>
+          );
+        })}
+        <button class="btn link" style={{ margin: '6px 8px' }} onClick={() => nuevoDocente()}><Icono n="mas" t={14} /> Nuevo docente</button>
+      </div>
+    );
+  } else if (U.pantalla === 'grupos') {
+    const cur = U.grupo || E.datos!.grupos[0]?.id;
+    contexto = (
+      <div class="ctx">
+        <div class="lbl">Grupos</div>
+        {E.datos!.grupos.map((g) => {
+          const s = ctx.semana(w);
+          const cambia = g.modulos.some((m) => (m.desde >= s.lunes && m.desde <= s.domingo) || (m.hasta >= s.lunes && m.hasta <= s.domingo) || (!m.aula && m.hasta >= s.lunes));
+          return (
+            <button key={g.id} class={'grp' + (g.id === cur ? ' on' : '')} aria-current={g.id === cur ? 'true' : undefined} onClick={() => setUI({ grupo: g.id, msg: '' })}>
+              <span>{g.nombre}</span>{cambia && <span class="flag" title="Hay cambios cerca o falta aula" />}
+            </button>
+          );
+        })}
+        <button class="btn link" style={{ margin: '6px 8px' }} onClick={() => nuevoGrupo()}><Icono n="mas" t={14} /> Nuevo grupo</button>
+      </div>
+    );
+  }
+
+  return (
+    <div class={cls}>
+      <nav class="side" aria-label="Secciones">
+        <div class="brand"><span class="logo" aria-hidden="true"><i /><i /><i /><i /></span>Cuadrante</div>
+        {NAV.map(([k, t]) => (
+          <button key={k} class={'nv' + (U.pantalla === k ? ' on' : '')} aria-current={U.pantalla === k ? 'page' : undefined} onClick={() => ir(k)}>
+            <Icono n={k} /> {t}
+          </button>
+        ))}
+        {contexto}
+        <div class="foot">
+          <Sincronia E={E} />
+          <span class="mut sm">Curso {E.datos!.config.curso.inicio.slice(0, 4)}-{E.datos!.config.curso.fin.slice(2, 4)}</span>
+          <button class="btn sm" onClick={cambiarTema}><Icono n={oscuroAhora ? 'sol' : 'luna'} t={15} /> {oscuroAhora ? 'Modo claro' : 'Modo oscuro'}</button>
+        </div>
+      </nav>
+      <main class="main">
+        {act && (
+          <div class="aviso">
+            <span>Hay una versión nueva de la app ({act.version}).</span>
+            <button class="btn pri sm" disabled={instalando} onClick={() => { setInstalando(true); act.instalar().catch(() => setInstalando(false)); }}>{instalando ? 'Instalando…' : 'Instalar y reiniciar'}</button>
+          </div>
+        )}
+        {E.error && <div class="aviso mal">{E.error}</div>}
+        {U.pantalla === 'semana' && <Semana w={w} />}
+        {U.pantalla === 'docentes' && <Docentes w={w} />}
+        {U.pantalla === 'grupos' && <Grupos w={w} />}
+        {U.pantalla === 'parte' && <Parte w={w} />}
+        {U.pantalla === 'ajustes' && <Ajustes />}
+      </main>
+      <DialogoPregunta />
+    </div>
+  );
+}
+
+function Sincronia({ E }: { E: Estado }) {
+  if (E.demo) return <span class="sinc"><span class="dot" style={{ background: 'var(--warn)' }} />Modo demostración</span>;
+  const [c, t] = E.sinc === 'guardado' ? ['var(--ok)', 'Guardado en la nube'] : E.sinc === 'pendiente' ? ['var(--acc)', 'Guardando…'] : ['var(--warn)', 'Sin conexión: se guarda al volver'];
+  return <span class="sinc" role="status"><span class="dot" style={{ background: c }} />{t}</span>;
+}
+
+/** Cabecera común con título y navegación de semanas. */
+export function NavSemana({ w }: { w: number }) {
+  const E = useEstado();
+  const ctx = E.ctx!;
+  const n = ctx.cal.semanas.length;
+  const s = ctx.semana(w);
+  const hoy = ctx.cal.actual();
+  return (
+    <div class="wn" role="group" aria-label="Semana">
+      <button onClick={() => setUI({ w: Math.max(0, w - 1), msg: '' })} aria-label="Semana anterior" disabled={w <= 0}><Icono n="izq" t={15} /></button>
+      <span class="t">{s.sinClase ? 'Sin clase' : 'Semana ' + (w + 1) + ' de ' + n}</span>
+      <button onClick={() => setUI({ w: Math.min(n - 1, w + 1), msg: '' })} aria-label="Semana siguiente" disabled={w >= n - 1}><Icono n="der" t={15} /></button>
+      {w !== hoy && <button onClick={() => setUI({ w: hoy, msg: '' })}>Hoy</button>}
+    </div>
+  );
+}
