@@ -1,5 +1,6 @@
 // Estructura de la app: tema, entrada, barra lateral y pantallas.
-import { useEffect, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useErrorBoundary, useState } from 'preact/hooks';
 import { Anillo, DialogoPregunta, Icono, fmtH } from './componentes/comun.tsx';
 import { semanaDocente } from './lib/calculo.ts';
 import { cambiar, useEstado, type Estado } from './lib/datos.ts';
@@ -62,7 +63,7 @@ function Principal({ E, cls }: { E: Estado; cls: string }) {
             <Icono n={k} /> {t}
           </button>
         ))}
-        {contexto}
+        {contexto && <Protegida key={U.pantalla} lugar="la lista" corto>{contexto}</Protegida>}
         <div class="foot">
           <Sincronia E={E} />
           <span class="mut sm">Curso {E.datos!.config.curso.inicio.slice(0, 4)}-{E.datos!.config.curso.fin.slice(2, 4)}</span>
@@ -77,14 +78,32 @@ function Principal({ E, cls }: { E: Estado; cls: string }) {
           </div>
         )}
         {E.error && <div class="aviso mal">{E.error}</div>}
-        {U.pantalla === 'semana' && <Semana w={w} />}
-        {U.pantalla === 'docentes' && <Docentes w={w} />}
-        {U.pantalla === 'grupos' && <Grupos w={w} />}
-        {U.pantalla === 'aulas' && <Aulas w={w} />}
-        {U.pantalla === 'parte' && <Parte w={w} />}
-        {U.pantalla === 'ajustes' && <Ajustes />}
+        <Protegida key={U.pantalla + '|' + (U.docente || '') + '|' + (U.grupo || '')} lugar="esta pantalla">
+          {U.pantalla === 'semana' && <Semana w={w} />}
+          {U.pantalla === 'docentes' && <Docentes w={w} />}
+          {U.pantalla === 'grupos' && <Grupos w={w} />}
+          {U.pantalla === 'aulas' && <Aulas w={w} />}
+          {U.pantalla === 'parte' && <Parte w={w} />}
+          {U.pantalla === 'ajustes' && <Ajustes />}
+        </Protegida>
       </main>
       <DialogoPregunta />
+    </div>
+  );
+}
+
+/** Si algo falla al dibujar una parte, se avisa ahí y lo demás sigue funcionando (antes se quedaba todo en negro). */
+function Protegida({ lugar, corto, children }: { lugar: string; corto?: boolean; children: ComponentChildren }) {
+  const [error, reintentar] = useErrorBoundary((e) => console.error(e));
+  if (!error) return <>{children}</>;
+  const e = error as Error;
+  if (corto) return <p class="sm" role="alert" style={{ color: 'var(--bad)', margin: '10px 4px' }}>Algo ha fallado en {lugar}: {(e && e.message) || String(error)}</p>;
+  return (
+    <div class="panel" style={{ padding: '18px 20px' }} role="alert">
+      <h2 class="sub" style={{ marginBottom: '6px' }}>Algo ha fallado en {lugar}</h2>
+      <p class="mut sm" style={{ margin: '0 0 10px' }}>Tus datos no se han tocado. Prueba otra pantalla, o haz una captura de este mensaje para arreglarlo.</p>
+      <pre class="sm" style={{ whiteSpace: 'pre-wrap', margin: '0 0 12px', color: 'var(--bad)' }}>{((e && (e.stack || e.message)) || String(error)).split('\n').slice(0, 8).join('\n')}</pre>
+      <div class="fila"><button class="btn" onClick={reintentar}>Volver a intentarlo</button><button class="btn" onClick={() => ir('semana')}>Ir a Semana</button></div>
     </div>
   );
 }

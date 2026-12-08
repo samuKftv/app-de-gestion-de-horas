@@ -6,5 +6,6 @@ export default defineConfig({
   plugins: [preact()],
   clearScreen: false,
   server: { port: 1420, strictPort: true },
-  build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
+  // Lo que entienden las ventanas de Windows (WebView2) y de Mac (Safari del sistema, también en Macs antiguos)
+  build: { target: process.env.TAURI_ENV_PLATFORM === 'windows' ? 'chrome105' : 'safari13', chunkSizeWarningLimit: 1500 },
 });

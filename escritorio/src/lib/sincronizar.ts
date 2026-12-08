@@ -116,7 +116,7 @@ const PARTICULAS = new Set(['DE', 'DEL', 'LA', 'LAS', 'LOS', 'Y']);
 const fichas = (s: string) => (s || '').replace(/-/g, ' ').split(/\s+/).map(claveTxt).filter((w) => w && !PARTICULAS.has(w));
 /** «RGUEZ» es «RODRÍGUEZ», «GLEZ» es «GONZÁLEZ», «FCO» es «FRANCISCO»… */
 const abrevia = (a: string, b: string) => {
-  if (a.length > 5 || b.length - a.length < 2 || a[0] !== b[0] || a.at(-1) !== b.at(-1)) return false;
+  if (a.length > 5 || b.length - a.length < 2 || a[0] !== b[0] || a[a.length - 1] !== b[b.length - 1]) return false;
   let i = 0;
   for (const c of b) if (c === a[i]) i++;
   return i === a.length;
