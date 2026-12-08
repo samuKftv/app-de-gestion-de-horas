@@ -1,6 +1,6 @@
 [package]
 name = "cuadrante-docente"
-version = "0.1.0"
+version = "0.2.0"
 description = "Horarios del profesorado y parte de guardias"
 edition = "2021"
 
