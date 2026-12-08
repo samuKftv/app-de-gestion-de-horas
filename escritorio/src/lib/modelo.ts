@@ -142,11 +142,16 @@ export const NOMBRE_TURNO: Record<Turno, string> = { manana: 'Mañana', tarde: '
 export const aulasDe = (aula: string) => (aula || '').split('/').map((x) => x.trim().replace(/^aula\s+/i, '').trim()).filter((x) => x && !/^[-–—\s]+$/.test(x));
 
 const MINUSCULAS = new Set(['de', 'del', 'la', 'las', 'los', 'y', 'e']);
+const TRAS = "-’'(.ªº/"; // después de estos, mayúscula
+const LETRA = /\p{L}/u;
 /** «M.ª CARMEN DE LEÓN» → «M.ª Carmen de León» (para enseñar los nombres del parte). */
 export function nombrePropio(s: string): string {
+  // Sin «lookbehind» en la expresión: los Mac anteriores a macOS 13.3 no lo entienden y la app no arrancaba
   return (s || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('es').split(' ').map((w, i) => {
     if (i > 0 && MINUSCULAS.has(w)) return w;
-    return w.replace(/(?<=^|[-’'(.ªº/])\p{L}/gu, (b) => b.toLocaleUpperCase('es'));
+    let out = '', antes = '';
+    for (const c of w) { out += (antes === '' || TRAS.includes(antes)) && LETRA.test(c) ? c.toLocaleUpperCase('es') : c; antes = c; }
+    return out;
   }).join(' ');
 }
 
