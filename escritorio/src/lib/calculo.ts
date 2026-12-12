@@ -1,5 +1,5 @@
 // Cálculos: el horario de un docente en una semana, sus horas, choques y el cuadrante de guardias.
-import { addDays, Calendario, type Semana } from './curso.ts';
+import { addDays, Calendario, dow, type Semana } from './curso.ts';
 import { aMin, chocan, horasTramo, sesionesNoche, type Sesion } from './horario.ts';
 import { aulasDe, diasModulo, nombresCortos, nuevoId, type Datos, type Docente, type Grupo, type Hora, type Modulo, type TipoHora } from './modelo.ts';
 
@@ -245,9 +245,18 @@ export function ocupacion(ctx: Contexto, w: number, dia: number): Ocupacion[] {
 export function cambiosSemana(ctx: Contexto, w: number): { g: Grupo; m: Modulo; que: 'empieza' | 'acaba'; fecha: string }[] {
   const s = ctx.semana(w);
   const out: { g: Grupo; m: Modulo; que: 'empieza' | 'acaba'; fecha: string }[] = [];
+  const { inicio, fin } = ctx.datos.config.curso;
+  // El primer y el último día de clase (un módulo que se cierra «el domingo» acaba el viernes de antes)
+  const dentro = (f: string | null) => !!f && f >= s.lunes && f <= s.viernes;
   for (const g of ctx.datos.grupos) for (const m of g.delCentro ? [] : g.modulos) {
-    if (m.desde >= s.lunes && m.desde <= s.domingo && m.desde > ctx.datos.config.curso.inicio) out.push({ g, m, que: 'empieza', fecha: m.desde });
-    if (m.hasta >= s.lunes && m.hasta <= s.domingo && m.hasta < ctx.datos.config.curso.fin) out.push({ g, m, que: 'acaba', fecha: m.hasta });
+    const ds = diasModulo(g, m);
+    const clase = (desde: string, paso: 1 | -1) => {
+      for (let i = 0, f = desde; i < 7; i++, f = addDays(f, paso)) if (f >= m.desde && f <= m.hasta && ds.includes(dow(f))) return f;
+      return null;
+    };
+    const a = m.desde > inicio ? clase(m.desde, 1) : null, b = m.hasta < fin ? clase(m.hasta, -1) : null;
+    if (dentro(a)) out.push({ g, m, que: 'empieza', fecha: a! });
+    if (dentro(b)) out.push({ g, m, que: 'acaba', fecha: b! });
   }
   return out.sort((a, b) => a.fecha.localeCompare(b.fecha));
 }

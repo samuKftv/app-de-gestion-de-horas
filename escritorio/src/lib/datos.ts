@@ -1,7 +1,7 @@
 // Almacén de la app: estado, cambios con deshacer y sincronización con la nube.
 import { useEffect, useState } from 'preact/hooks';
 import { Contexto } from './calculo.ts';
-import { clon, configPorDefecto, datosDemo, type Config, type Datos, type Docente, type Grupo } from './modelo.ts';
+import { clon, configPorDefecto, datosDemo, sanear, type Config, type Datos, type Docente, type Grupo } from './modelo.ts';
 
 export type Fase = 'cargando' | 'entrar' | 'importar' | 'listo' | 'error';
 export type Sinc = 'guardado' | 'pendiente' | 'sin-conexion';
@@ -60,9 +60,10 @@ const porNombre = <T extends { nombre: string }>(a: T, b: T) => a.nombre.localeC
 /** Mezcla lo que llega del servidor con lo que ya hay. */
 export function recibir(p: Parcial) {
   const d: Datos = E.datos ? { ...E.datos } : { config: configPorDefecto(), docentes: [], grupos: [] };
-  if (p.config) d.config = { ...configPorDefecto(), ...p.config };
+  if (p.config) { d.config = { ...configPorDefecto(), ...p.config }; sanear({ config: d.config }); }
   if (p.docentes) d.docentes = [...p.docentes].sort(porNombre);
   if (p.grupos) d.grupos = [...p.grupos].sort(porNombre);
+  sanear({ docentes: p.docentes, grupos: p.grupos }, d.config.curso);
   poner({ datos: d });
 }
 
@@ -101,6 +102,7 @@ export function deshacer(): string {
 /** Sustituye todos los datos (al restaurar una copia o importar). */
 export function reemplazarTodo(nuevos: Datos) {
   if (!E.datos) return;
+  sanear(nuevos);
   cambiar({
     config: nuevos.config,
     docentes: nuevos.docentes,
@@ -122,5 +124,7 @@ export function arrancarDemo() {
   // Se guarda justo después de aplicar el cambio
   const guardarLocal = async () => queueMicrotask(() => { try { localStorage.setItem(CLAVE_DEMO, JSON.stringify(E.datos)); } catch { /* sin almacenamiento */ } });
   usarBackend({ guardarConfig: guardarLocal, guardar: guardarLocal, borrar: guardarLocal, salir: async () => { try { localStorage.removeItem(CLAVE_DEMO); } catch { /* nada */ } location.reload(); } });
-  poner({ demo: true, usuario: { uid: 'demo', email: '' }, fase: 'listo', datos: clon(datos) });
+  const d = clon(datos);
+  sanear(d);
+  poner({ demo: true, usuario: { uid: 'demo', email: '' }, fase: 'listo', datos: d });
 }

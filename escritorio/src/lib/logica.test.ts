@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cadenasDia, encajar, horasTramo, periodosCentro, chocan, aMin, sesionesNoche } from './horario.ts';
-import { Calendario } from './curso.ts';
+import { addDays, Calendario, fechaISO } from './curso.ts';
 import { Contexto, semanaDocente, reemplazar, anadir, hueco, cuadranteNoche, cambiosSemana, sinSesion } from './calculo.ts';
-import { datosDemo, CURSO_CENTRO, type Hora } from './modelo.ts';
+import { datosDemo, CURSO_CENTRO, sanear, type Hora } from './modelo.ts';
 
 const P = periodosCentro();
 
@@ -316,4 +316,43 @@ test('sincronizar: dos fichas de la misma persona se juntan', async () => {
   assert.ok(ana.horas.some((h) => h.dia === 1 && h.ini === '18:10' && !h.hasta), 'el martes no hay parte: se queda');
   assert.ok(ana.horas.some((h) => h.dia === 0 && h.ini === '21:50' && h.hasta === '2026-12-06'), 'el lunes lo dice el parte desde esa semana');
   assert.deepEqual(c.grupos.find((g) => g.id === 'g1')!.modulos[0].docentes, ['ana']);
+});
+
+test('fechas guardadas con otro formato se arreglan al cargar (en Mac rompían la pantalla Semana)', () => {
+  assert.equal(fechaISO('2026-12-14'), '2026-12-14');
+  assert.equal(fechaISO('2026-12-1'), '2026-12-01');
+  assert.equal(fechaISO('2026/9/7'), '2026-09-07');
+  assert.equal(fechaISO('14/12/2026'), '2026-12-14');
+  assert.equal(fechaISO('7-9-26'), '2026-09-07');
+  assert.equal(fechaISO('2026-12-14T00:00:00.000Z'), '2026-12-14');
+  assert.equal(fechaISO('2026-02-30'), '');
+  assert.equal(fechaISO('mañana'), '');
+  assert.equal(fechaISO(null), '');
+  const d = datosDemo();
+  const m = d.grupos[0].modulos[0];
+  m.desde = '2026-12-1'; m.hasta = 'nunca';
+  const h = d.docentes[0].horas[0];
+  h.desde = '14/12/2026'; h.hasta = '???';
+  sanear(d);
+  assert.equal(m.desde, '2026-12-01');
+  assert.equal(m.hasta, d.config.curso.fin, 'sin fecha de fin que se entienda: hasta el final del curso');
+  assert.equal(h.desde, '2026-12-14');
+  assert.ok(!('hasta' in h), 'una hora sin fin que se entienda vale hasta el final');
+  const c = new Contexto(d);
+  for (let w = 0; w < c.cal.semanas.length; w++) for (const x of cambiosSemana(c, w)) assert.match(x.fecha, /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test('un módulo cerrado en domingo acaba el último día que tiene clase (antes rompía Semana)', () => {
+  const d = datosDemo();
+  const c0 = new Contexto(d);
+  const g = d.grupos[0], m = g.modulos[0];
+  const w = 14, s = c0.semana(w);
+  m.hasta = s.domingo; // así lo deja aprobar un parte de la semana siguiente
+  m.dias = [2];
+  const cs = cambiosSemana(new Contexto(d), w).filter((x) => x.m.id === m.id);
+  assert.deepEqual(cs.map((x) => x.que + ' ' + x.fecha), ['acaba ' + s.dias[2]], 'el miércoles, su último día de clase');
+  m.desde = addDays(c0.semana(w + 1).lunes, -2); // empieza un sábado: sale la semana siguiente, el miércoles
+  m.hasta = d.config.curso.fin;
+  assert.deepEqual(cambiosSemana(new Contexto(d), w).filter((x) => x.m.id === m.id), []);
+  assert.deepEqual(cambiosSemana(new Contexto(d), w + 1).filter((x) => x.m.id === m.id).map((x) => x.que + ' ' + x.fecha), ['empieza ' + c0.semana(w + 1).dias[2]]);
 });

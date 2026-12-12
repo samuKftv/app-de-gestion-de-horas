@@ -9,6 +9,32 @@ export const toS = (t: number) => new Date(t).toISOString().slice(0, 10);
 export const addDays = (s: string, n: number) => toS(toD(s) + n * DAY);
 export const dow = (s: string) => (new Date(toD(s)).getUTCDay() + 6) % 7; // 0 = lunes
 export const mondayOf = (s: string) => addDays(s, -dow(s));
+/**
+ * Cualquier fecha que pueda venir guardada («2026-9-14», «14/09/2026», «2026-09-14T00:00:00Z»,
+ * un número o una fecha de Firestore) en «2026-09-14». Si no se entiende, ''.
+ */
+export function fechaISO(x: unknown): string {
+  let y = 0, m = 0, d = 0;
+  if (typeof x === 'string') {
+    const t = x.trim();
+    let r = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(t);
+    if (r) { y = +r[1]; m = +r[2]; d = +r[3]; }
+    else if ((r = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})(?!\d)/.exec(t))) { d = +r[1]; m = +r[2]; y = +r[3] < 100 ? 2000 + +r[3] : +r[3]; }
+    else return '';
+  } else {
+    const o = x as { toDate?: () => Date; seconds?: number } | null;
+    const ms = typeof x === 'number' ? (x < 1e11 ? x * 1000 : x)
+      : x instanceof Date ? x.getTime()
+      : o && typeof o.toDate === 'function' ? o.toDate().getTime()
+      : o && typeof o.seconds === 'number' ? o.seconds * 1000 : NaN;
+    if (!isFinite(ms)) return '';
+    const f = new Date(ms);
+    y = f.getFullYear(); m = f.getMonth() + 1; d = f.getDate();
+  }
+  if (y < 1900 || y > 2200 || m < 1 || m > 12 || d < 1 || d > 31) return '';
+  const iso = y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  return toS(toD(iso)) === iso ? iso : '';
+}
 export const hoyISO = () => { const t = new Date(); return toS(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())); };
 
 export const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];

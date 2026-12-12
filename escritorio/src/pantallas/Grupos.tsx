@@ -3,7 +3,7 @@ import { Fragment } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { NavSemana } from '../app.tsx';
 import { Icono, Ventana, useArrastre } from '../componentes/comun.tsx';
-import { addDays, dow, fCorta, hoyISO, MESES, rango } from '../lib/curso.ts';
+import { addDays, dow, toD, fCorta, hoyISO, MESES, rango } from '../lib/curso.ts';
 import { cambiar, deshacer, useEstado } from '../lib/datos.ts';
 import { sePisan } from '../lib/calculo.ts';
 import { DIAS, DIAS_C, hm } from '../lib/horario.ts';
@@ -62,7 +62,7 @@ export function Grupos({ w }: { w: number }) {
     const sem = Math.round((dia - dato.grab - di(m.desde)) / 5);
     let desde = addDays(m.desde, sem * 7), hasta = addDays(m.hasta, sem * 7);
     const ini = E.datos!.config.curso.inicio, fin = E.datos!.config.curso.fin;
-    if (desde < ini) { const d = Math.ceil((+new Date(ini) - +new Date(desde)) / 6048e5); desde = addDays(desde, 7 * d); hasta = addDays(hasta, 7 * d); }
+    if (desde < ini) { const d = Math.ceil((toD(ini) - toD(desde)) / 6048e5); desde = addDays(desde, 7 * d); hasta = addDays(hasta, 7 * d); }
     if (hasta > fin) hasta = fin;
     if (desde > hasta) return null;
     const otro = g.modulos.find((z) => sePisan(g, { ...m, desde, hasta }, z));

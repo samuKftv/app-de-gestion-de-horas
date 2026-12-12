@@ -94,6 +94,13 @@ function Principal({ E, cls }: { E: Estado; cls: string }) {
   );
 }
 
+/** Lo que hace falta para arreglarlo: versión, dónde, el mensaje y por dónde iba (en Mac la pila no trae el mensaje). */
+function textoError(e: Error | undefined, error: unknown, lugar: string): string {
+  const msg = (e && e.message) || String(error);
+  const pila = ((e && e.stack) || '').split('\n').filter((l) => l.trim() && !l.includes(msg)).slice(0, 6);
+  return ['Versión ' + __VERSION__ + ' · ' + lugar, (e && e.name ? e.name + ': ' : '') + msg, ...pila].join('\n');
+}
+
 /** Si algo falla al dibujar una parte, se avisa ahí y lo demás sigue funcionando (antes se quedaba todo en negro). */
 function Protegida({ lugar, corto, children }: { lugar: string; corto?: boolean; children: ComponentChildren }) {
   const [error, reintentar] = useErrorBoundary((e) => console.error(e));
@@ -104,7 +111,7 @@ function Protegida({ lugar, corto, children }: { lugar: string; corto?: boolean;
     <div class="panel" style={{ padding: '18px 20px' }} role="alert">
       <h2 class="sub" style={{ marginBottom: '6px' }}>Algo ha fallado en {lugar}</h2>
       <p class="mut sm" style={{ margin: '0 0 10px' }}>Tus datos no se han tocado. Prueba otra pantalla, o haz una captura de este mensaje para arreglarlo.</p>
-      <pre class="sm" style={{ whiteSpace: 'pre-wrap', margin: '0 0 12px', color: 'var(--bad)' }}>{((e && (e.stack || e.message)) || String(error)).split('\n').slice(0, 8).join('\n')}</pre>
+      <pre class="sm" style={{ whiteSpace: 'pre-wrap', margin: '0 0 12px', color: 'var(--bad)' }}>{textoError(e, error, lugar)}</pre>
       <div class="fila"><button class="btn" onClick={reintentar}>Volver a intentarlo</button><button class="btn" onClick={() => ir('semana')}>Ir a Semana</button></div>
     </div>
   );

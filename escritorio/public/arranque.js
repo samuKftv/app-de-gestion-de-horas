@@ -1,6 +1,11 @@
 // Si la app no llega a arrancar (por ejemplo, un ordenador con un navegador del sistema muy antiguo),
 // en vez de quedarse la ventana en negro se explica qué ha pasado.
 (function () {
+  // Lo poco que usan las librerías y que no tienen los Mac con un Safari antiguo
+  if (!Object.hasOwn) Object.hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
+  [Array.prototype, String.prototype].forEach(function (p) {
+    if (!p.at) Object.defineProperty(p, 'at', { configurable: true, writable: true, value: function (i) { i = Math.trunc(i) || 0; if (i < 0) i += this.length; return i < 0 || i >= this.length ? undefined : this[i]; } });
+  });
   var primero = '';
   function anotar(m) { if (!primero && m) primero = String(m); }
   window.addEventListener('error', function (e) { anotar(e && (e.message || (e.error && e.error.message))); mostrar(); });

@@ -2,7 +2,7 @@
 import { NavSemana, cuando } from '../app.tsx';
 import { Icono, alcanceTxt, dentro, fmtH, preguntar, useArrastre } from '../componentes/comun.tsx';
 import { anadir, cambiosSemana, cuadranteNoche, hueco, reemplazar, semanaDocente, sinSesion, type Alcance } from '../lib/calculo.ts';
-import { fCorta, rango } from '../lib/curso.ts';
+import { dow, fCorta, rango } from '../lib/curso.ts';
 import { cambiar, deshacer, useEstado } from '../lib/datos.ts';
 import { DIAS, DIAS_C, chocan, hm, sesionesNoche, type Sesion } from '../lib/horario.ts';
 import type { Docente } from '../lib/modelo.ts';
@@ -184,7 +184,7 @@ export function Semana({ w }: { w: number }) {
             {cambios.length ? cambios.map((c) => (
               <div key={c.m.id + c.que} class="it">
                 <span class={'cod' + (c.que === 'acaba' ? ' old' : '')}>{c.m.codigo}</span>
-                <span>{c.que === 'empieza' ? 'Empieza' : 'Acaba'} el {DIAS[(new Date(c.fecha).getUTCDay() + 6) % 7].toLowerCase()} {fCorta(c.fecha)}<br /><span class="mut">{c.g.nombre}</span></span>
+                <span>{c.que === 'empieza' ? 'Empieza' : 'Acaba'} el {(DIAS[dow(c.fecha)] || '').toLowerCase()} {fCorta(c.fecha)}<br /><span class="mut">{c.g.nombre}</span></span>
                 <a href="#" onClick={(e) => { e.preventDefault(); ir('grupos', { grupo: c.g.id }); }}>Ver</a>
               </div>
             )) : <p class="mut sm" style={{ margin: 0 }}>Esta semana no empieza ni acaba ningún módulo.</p>}

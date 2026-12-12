@@ -1,5 +1,5 @@
 // Tipos de datos de la app y valores con los que arranca.
-import type { Curso } from './curso.ts';
+import { fechaISO, type Curso } from './curso.ts';
 import { aMin, periodosCentro, type Periodo, type Turno } from './horario.ts';
 
 export type SeccionParte = 'LECTIVAS' | 'GUARDIA' | 'PERMANENCIA' | '';
@@ -81,6 +81,53 @@ export interface Grupo {
 }
 
 export interface Datos { config: Config; docentes: Docente[]; grupos: Grupo[] }
+
+/**
+ * Deja las fechas de los datos como «2026-09-14», que es lo que entiende toda la app, y pone
+ * listas vacías donde falten. Cambia los datos que recibe y los devuelve.
+ */
+export function sanear(d: Partial<Datos>, curso?: Curso): Partial<Datos> {
+  const fija = <T extends object>(o: T, k: keyof T, si: string | null) => {
+    const v = o[k];
+    if (v === undefined || v === null || v === '') { if (si !== null && v !== undefined) (o as Record<keyof T, unknown>)[k] = si; return; }
+    const f = fechaISO(v);
+    if (f === v) return;
+    if (f) (o as Record<keyof T, unknown>)[k] = f;
+    else if (si === null) delete o[k];
+    else (o as Record<keyof T, unknown>)[k] = si;
+  };
+  const c = d.config?.curso;
+  if (c) {
+    const def = CURSO_CENTRO;
+    fija(c, 'inicio', def.inicio);
+    fija(c, 'fin', def.fin);
+    if (Array.isArray(c.noLectivos)) {
+      c.noLectivos = c.noLectivos.filter((n) => n && fechaISO(n.desde));
+      for (const n of c.noLectivos) { fija(n, 'desde', ''); fija(n, 'hasta', n.desde); if (n.hasta < n.desde) n.hasta = n.desde; }
+    } else c.noLectivos = [];
+  }
+  const cu = c || curso || CURSO_CENTRO;
+  for (const x of d.docentes || []) {
+    if (!Array.isArray(x.horas)) x.horas = [];
+    for (const h of x.horas) { fija(h, 'desde', null); fija(h, 'hasta', null); }
+    for (const e of x.extras || []) { fija(e, 'desde', null); fija(e, 'hasta', null); }
+  }
+  for (const g of d.grupos || []) {
+    if (!Array.isArray(g.modulos)) g.modulos = [];
+    if (!Array.isArray(g.franjas)) g.franjas = [];
+    if (!Array.isArray(g.dias)) g.dias = [];
+    for (const m of g.modulos) {
+      if (!Array.isArray(m.franjas)) m.franjas = [];
+      if (!Array.isArray(m.docentes)) m.docentes = [];
+      fija(m, 'desde', cu.inicio);
+      fija(m, 'hasta', cu.fin);
+      if (!m.desde) m.desde = cu.inicio;
+      if (!m.hasta) m.hasta = cu.fin;
+      if (m.hasta < m.desde) m.hasta = m.desde;
+    }
+  }
+  return d;
+}
 
 export const nuevoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 export const clon = <T>(o: T): T => JSON.parse(JSON.stringify(o));
