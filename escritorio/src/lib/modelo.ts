@@ -156,6 +156,39 @@ export function nombrePropio(s: string): string {
 }
 
 /** Nombre corto para listas: «Ana Martín Ruiz» → «Ana M.» */
+const PREFIJO = /^(m\.?ª\.?|ma\.|m\.)$/i;
+const PARTICULA = /^(de|del|la|las|los|y|e)$/i;
+/**
+ * Nombre corto de cada docente, sin repetir: «Mª Paz G.»; si hay dos iguales,
+ * con el primer apellido entero («Mª Paz Gallardo») y, si aun así coinciden, el nombre entero.
+ */
+export function nombresCortos(docentes: { id: string; nombre: string }[]): Map<string, string> {
+  const partes = (n: string) => {
+    const w = (n || '').trim().split(/\s+/).filter(Boolean);
+    let i = 1;
+    let pila = w[0] || '';
+    if (PREFIJO.test(pila) && w[1]) { pila += ' ' + w[1]; i = 2; }
+    const resto = w.slice(i).filter((x) => !PARTICULA.test(x));
+    return { pila, ap: resto[0] || '', entero: w.join(' ') };
+  };
+  const ps = docentes.map((d) => ({ id: d.id, ...partes(d.nombre) }));
+  const nivel = [
+    (p: (typeof ps)[number]) => p.pila + (p.ap ? ' ' + p.ap[0] + '.' : ''),
+    (p: (typeof ps)[number]) => p.pila + (p.ap ? ' ' + p.ap : ''),
+    (p: (typeof ps)[number]) => p.entero,
+  ];
+  const out = new Map<string, string>();
+  for (const p of ps) {
+    let txt = p.entero;
+    for (const f of nivel) {
+      const t = f(p);
+      if (ps.filter((q) => f(q).toLocaleLowerCase('es') === t.toLocaleLowerCase('es')).length === 1) { txt = t; break; }
+    }
+    out.set(p.id, txt);
+  }
+  return out;
+}
+
 export const corto = (nombre: string) => {
   const p = (nombre || '').trim().split(/\s+/);
   return p.length > 1 ? p[0] + ' ' + p[1][0] + '.' : p[0] || '';

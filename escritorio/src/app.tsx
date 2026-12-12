@@ -5,7 +5,7 @@ import { Anillo, DialogoPregunta, Icono, fmtH } from './componentes/comun.tsx';
 import { semanaDocente } from './lib/calculo.ts';
 import { cambiar, useEstado, type Estado } from './lib/datos.ts';
 import { buscarActualizacion, copiaDelDia, type Actualizacion } from './lib/escritorio.ts';
-import { corto, NOMBRE_TURNO, turnoGrupo, type Docente, type Grupo, type Tema } from './lib/modelo.ts';
+import { NOMBRE_TURNO, turnoGrupo, type Docente, type Grupo, type Tema } from './lib/modelo.ts';
 import { claveTxt } from './lib/parte.ts';
 import type { Contexto } from './lib/calculo.ts';
 import { Aulas } from './pantallas/Aulas.tsx';
@@ -65,9 +65,11 @@ function Principal({ E, cls }: { E: Estado; cls: string }) {
         ))}
         {contexto && <Protegida key={U.pantalla} lugar="la lista" corto>{contexto}</Protegida>}
         <div class="foot">
-          <Sincronia E={E} />
-          <span class="mut sm">Curso {E.datos!.config.curso.inicio.slice(0, 4)}-{E.datos!.config.curso.fin.slice(2, 4)}</span>
-          <button class="btn sm" onClick={cambiarTema}><Icono n={oscuroAhora ? 'sol' : 'luna'} t={15} /> {oscuroAhora ? 'Modo claro' : 'Modo oscuro'}</button>
+          <div>
+            <Sincronia E={E} />
+            <span class="mut sm">Curso {E.datos!.config.curso.inicio.slice(0, 4)}-{E.datos!.config.curso.fin.slice(2, 4)}</span>
+          </div>
+          <button class="ico" onClick={cambiarTema} title={oscuroAhora ? 'Pasar a modo claro' : 'Pasar a modo oscuro'} aria-label={oscuroAhora ? 'Pasar a modo claro' : 'Pasar a modo oscuro'}><Icono n={oscuroAhora ? 'sol' : 'luna'} t={16} /></button>
         </div>
       </nav>
       <main class="main">
@@ -114,6 +116,15 @@ function Sincronia({ E }: { E: Estado }) {
   return <span class="sinc" role="status"><span class="dot" style={{ background: c }} />{t}</span>;
 }
 
+/** «Esta semana», «La semana que viene», «Hace 3 semanas»… */
+export function cuando(w: number, hoy: number): string {
+  const d = w - hoy;
+  if (d === 0) return 'Esta semana';
+  if (d === 1) return 'La semana que viene';
+  if (d === -1) return 'La semana pasada';
+  return d > 0 ? 'Dentro de ' + d + ' semanas' : 'Hace ' + -d + ' semanas';
+}
+
 /** Cabecera común con título y navegación de semanas. */
 export function NavSemana({ w }: { w: number }) {
   const E = useEstado();
@@ -149,8 +160,8 @@ function ListaDocentes({ docentes, ctx, w, cur }: { docentes: Docente[]; ctx: Co
         const bajo = d.minimo > 0 && t < d.minimo;
         return (
           <button key={d.id} class={'who' + (d.id === cur ? ' on' : '')} aria-current={d.id === cur ? 'true' : undefined} onClick={() => setUI({ docente: d.id, msg: '' })}>
-            <Anillo valor={t} min={d.minimo} />
-            <span>{corto(d.nombre)}</span>
+            {d.minimo > 0 ? <Anillo valor={t} min={d.minimo} /> : <span class="ring0" />}
+            <span class="nm" title={d.nombre}>{d.nombre}</span>
             <span class={'n' + (bajo ? ' low' : '')}>{fmtH(t)}{d.minimo > 0 ? '/' + d.minimo : ' h'}</span>
           </button>
         );
@@ -162,7 +173,7 @@ function ListaDocentes({ docentes, ctx, w, cur }: { docentes: Docente[]; ctx: Co
           <summary class="lbl">Del centro ({centro.length})</summary>
           {centro.map((d) => (
             <button key={d.id} class={'who cen' + (d.id === cur ? ' on' : '')} aria-current={d.id === cur ? 'true' : undefined} onClick={() => setUI({ docente: d.id, msg: '' })}>
-              <span>{d.nombre}</span>
+              <span class="nm" title={d.nombre}>{d.nombre}</span>
             </button>
           ))}
         </details>
@@ -180,7 +191,7 @@ function ListaGrupos({ grupos, ctx, w, cur }: { grupos: Grupo[]; ctx: Contexto; 
     const cambia = !g.delCentro && g.modulos.some((m) => (m.desde >= s.lunes && m.desde <= s.domingo) || (m.hasta >= s.lunes && m.hasta <= s.domingo) || (!m.aula && m.hasta >= s.lunes));
     return (
       <button key={g.id} class={'grp' + (g.id === cur ? ' on' : '') + (g.delCentro ? ' cen' : '')} aria-current={g.id === cur ? 'true' : undefined} onClick={() => setUI({ grupo: g.id, msg: '' })}>
-        <span>{g.nombre}</span>{cambia && <span class="flag" title="Hay cambios cerca o falta aula" />}
+        <span class="nm" title={g.nombre}>{g.nombre}</span>{cambia && <span class="flag" title="Hay cambios cerca o falta aula" />}
       </button>
     );
   };

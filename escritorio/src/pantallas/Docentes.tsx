@@ -164,24 +164,24 @@ export function Docentes({ w }: { w: number }) {
         </div>
       </div>
 
-      <div class="hdr" style={{ alignItems: 'center' }}>
+      <div class="hdr herr">
         <div class="paleta">
           <span class="mut sm">Arrastra para añadir:</span>
           {tipos.map((t) => (
-            <span key={t.id} class="chip" role="button" tabIndex={0}
+            <span key={t.id} class="chip" role="button" tabIndex={0} title={'Arrastra al horario para añadir ' + t.nombre}
               onPointerDown={(e) => empezar(e, { tipo: t.id, n: 1, off: 27, turno: null, titulo: t.nombre }, soltar)}>
               <span class="dot" style={{ background: t.color }} />{t.nombre}
             </span>
           ))}
         </div>
-        <div ref={papelera} class={'trash' + (obj?.papelera ? ' ok' : '')}><Icono n="papelera" t={16} /> Suelta aquí para quitar</div>
+        <div ref={papelera} class={'trash' + (obj?.papelera ? ' ok' : '')} title="Arrastra aquí una hora para quitarla"><Icono n="papelera" t={16} /> Quitar</div>
       </div>
 
       <div class="panel" style={{ padding: '14px 16px 16px' }}>
         <div class="calw" style={{ marginBottom: '8px' }}>
           <span />
           {s.dias.map((f, i) => (
-            <div key={f} class="dh"><span class="d">{DIAS_C[i].toUpperCase()}</span><span class="n">{+f.slice(8)}</span></div>
+            <div key={f} class="dh"><span class="d">{DIAS_C[i].toUpperCase()}</span><span class="n">{+f.slice(8)}</span>{!s.lectivos[i] && <span class="fm" title={ctx.cal.motivo(f) || 'Sin clase'}>{ctx.cal.motivo(f) || 'Sin clase'}</span>}</div>
           ))}
         </div>
         <div class="calw">
@@ -195,7 +195,7 @@ export function Docentes({ w }: { w: number }) {
             return (
               <div key={fecha} class="col" ref={(el) => { cols.current[dia] = el; }} style={{ height: alto + 'px' }}
                 aria-label={DIAS[dia] + (motivo ? ', ' + motivo : '')}>
-                {motivo && <div class="fest">{motivo}</div>}
+                {motivo && <div class="fest" />}
                 {dia === 4 && re > 20 * 60 && <div class="nada" style={{ top: (20 * 60 - rs) * PX + 'px', bottom: 0 }}>Sin noche</div>}
                 {conCarriles(sd.bloques.filter((b) => b.dia === dia)).map(({ b, l, n }) => (
                   <div key={b.key} class={'blk' + (b.tipo === 'rd' ? ' t-rd' : '') + (b.fijo ? ' lock' : '') + (b.solo ? ' once' : '') + (b.festivo ? ' festivo' : '') + (arrastrandoId && arrastrandoId === b.horaId ? ' moving' : '')}

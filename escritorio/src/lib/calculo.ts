@@ -1,7 +1,7 @@
 // Cálculos: el horario de un docente en una semana, sus horas, choques y el cuadrante de guardias.
 import { addDays, Calendario, type Semana } from './curso.ts';
 import { aMin, chocan, horasTramo, sesionesNoche, type Sesion } from './horario.ts';
-import { aulasDe, diasModulo, nuevoId, type Datos, type Docente, type Grupo, type Hora, type Modulo, type TipoHora } from './modelo.ts';
+import { aulasDe, diasModulo, nombresCortos, nuevoId, type Datos, type Docente, type Grupo, type Hora, type Modulo, type TipoHora } from './modelo.ts';
 
 export interface Bloque {
   key: string;
@@ -39,8 +39,12 @@ export class Contexto {
     this.cal = new Calendario(datos.config.curso);
     this.tipos = new Map(datos.config.tipos.map((t) => [t.id, t]));
   }
+  private _porId?: Map<string, Docente>;
+  private _cortos?: Map<string, string>;
   get periodos() { return this.datos.config.periodos; }
-  docente(id: string) { return this.datos.docentes.find((d) => d.id === id); }
+  docente(id: string) { return (this._porId ??= new Map(this.datos.docentes.map((d) => [d.id, d]))).get(id); }
+  /** Nombre corto que no se confunde con el de otro docente. */
+  corto(id: string) { return (this._cortos ??= nombresCortos(this.datos.docentes)).get(id) || this.docente(id)?.nombre || '?'; }
   tipo(id: string): TipoHora { return this.tipos.get(id) || { id, nombre: id, color: 'var(--line2)', cuenta: true, parte: '' }; }
   semana(w: number): Semana { return this.cal.semanas[Math.max(0, Math.min(this.cal.semanas.length - 1, w))]; }
 }

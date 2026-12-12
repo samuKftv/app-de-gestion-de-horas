@@ -292,3 +292,29 @@ details.plg[open] summary::before{transform:rotate(45deg)}
 .wk .c.clic{cursor:pointer}
 .wk .c.clic:hover{box-shadow:inset 0 0 0 1.5px var(--line2)}
 .wk .c.clic.new:hover{box-shadow:inset 0 0 0 1.5px var(--acc)}
+/* Barra lateral: la lista se desplaza sola y el pie queda abajo, sin pisarla */
+.side>.ctx{flex:1 1 auto;min-height:0;overflow-y:auto;margin:0 -14px;padding:0 14px 10px;overscroll-behavior:contain}
+.foot{margin-top:auto;flex:none;padding:12px 6px 0;border-top:1px solid var(--line);flex-direction:row;align-items:flex-end;justify-content:space-between;gap:8px}
+.foot>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ico{flex:none;width:32px;height:32px;display:grid;place-items:center;border:1px solid var(--line2);border-radius:9px;background:var(--btn);color:var(--tx2);cursor:pointer}
+.ico:hover{background:var(--btnh);color:var(--hi)}
+.ico:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.who .nm,.grp .nm{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who .n{flex:none}
+.ring0{width:18px;height:18px;flex:none;display:grid;place-items:center}
+.ring0::after{content:'';width:6px;height:6px;border-radius:50%;background:var(--line2)}
+/* Días sin clase: el motivo en la cabecera del día, no encima de las horas */
+.dh{min-width:0}
+.dh .fm{margin-left:auto;min-width:0;font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Semana: guardias a la izquierda y, si la ventana es estrecha, el resto debajo */
+.sem{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,300px);gap:18px;align-items:start}
+.sem>.lado{display:flex;flex-direction:column;gap:14px;min-width:0}
+@media (max-width:1240px){.sem{grid-template-columns:minmax(0,1fr)}.sem>.lado{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));align-items:start}}
+.gw{grid-template-columns:64px repeat(4,minmax(0,1fr))}
+.pc{min-width:0}
+.pc .pn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pc .px{flex:none}
+.herr{align-items:center;flex-wrap:nowrap}
+.herr>.paleta{flex:1 1 auto;min-width:0}
+.herr>.trash{flex:none;padding:7px 12px}
+@media (max-width:1120px){.herr>.paleta>.mut{display:none}}

@@ -1,11 +1,11 @@
 // La semana: guardias y permanencias de la noche, quién no llega a su mínimo y qué cambia.
-import { NavSemana } from '../app.tsx';
+import { NavSemana, cuando } from '../app.tsx';
 import { Icono, alcanceTxt, dentro, fmtH, preguntar, useArrastre } from '../componentes/comun.tsx';
 import { anadir, cambiosSemana, cuadranteNoche, hueco, reemplazar, semanaDocente, sinSesion, type Alcance } from '../lib/calculo.ts';
 import { fCorta, rango } from '../lib/curso.ts';
 import { cambiar, deshacer, useEstado } from '../lib/datos.ts';
 import { DIAS, DIAS_C, chocan, hm, sesionesNoche, type Sesion } from '../lib/horario.ts';
-import { corto, type Docente } from '../lib/modelo.ts';
+import type { Docente } from '../lib/modelo.ts';
 import { decir, ir, useUI } from '../ui.ts';
 import { Fragment } from 'preact';
 import { useRef } from 'preact/hooks';
@@ -38,7 +38,7 @@ export function Semana({ w }: { w: number }) {
     const c = q[dia][k];
     const d = ctx.docente(dato.docente)!;
     if (dato.dia === dia && dato.ses?.ini === c.ses.ini) return { dia, k, ok: true, motivo: '' };
-    if ([...c.guardias, ...c.permanencias].some((p) => p.docente.id === d.id)) return { dia, k, ok: false, motivo: corto(d.nombre) + ' ya está a esa hora' };
+    if ([...c.guardias, ...c.permanencias].some((p) => p.docente.id === d.id)) return { dia, k, ok: false, motivo: ctx.corto(d.id) + ' ya está a esa hora' };
     const motivo = hueco(ctx, d, w, dia, c.ses.ini, c.ses.fin, dato.horaId ? [dato.horaId] : []) || '';
     return { dia, k, ok: !motivo, motivo };
   };
@@ -52,7 +52,7 @@ export function Semana({ w }: { w: number }) {
     const d = ctx.docente(dato.docente)!;
     const h = d.horas.find((x) => x.id === dato.horaId)!;
     const nom = ctx.tipo(h.tipo).nombre;
-    const msg = nom + ' de ' + corto(d.nombre) + ' quitada (' + DIAS[dato.dia!].toLowerCase() + ' ' + hm(dato.ses!.ini) + ').';
+    const msg = nom + ' de ' + ctx.corto(d.id) + ' quitada (' + DIAS[dato.dia!].toLowerCase() + ' ' + hm(dato.ses!.ini) + ').';
     preguntar({ que: 'Quitas ' + nom.toLowerCase() + ' a ' + d.nombre + ' el ' + DIAS[dato.dia!].toLowerCase() + ' a las ' + hm(dato.ses!.ini) + '.',
       aplicar: (a) => aplicar(d, reemplazar(d.horas, h.id, sinSesion(h, dato.ses!, ctx.periodos), s, a), msg, a) });
   };
@@ -69,12 +69,12 @@ export function Semana({ w }: { w: number }) {
       if (dato.dia === o.dia && dato.ses!.ini === c.ses.ini) return;
       const h = d.horas.find((z) => z.id === dato.horaId)!;
       const nom = ctx.tipo(h.tipo).nombre;
-      const msg = nom + ' de ' + corto(d.nombre) + ': del ' + DIAS[dato.dia!].toLowerCase() + ' ' + hm(dato.ses!.ini) + ' al ' + destino + '.';
+      const msg = nom + ' de ' + ctx.corto(d.id) + ': del ' + DIAS[dato.dia!].toLowerCase() + ' ' + hm(dato.ses!.ini) + ' al ' + destino + '.';
       preguntar({ que: 'Mueves la ' + nom.toLowerCase() + ' de ' + d.nombre + ' del ' + DIAS[dato.dia!].toLowerCase() + ' ' + hm(dato.ses!.ini) + ' al ' + destino + '.',
         aplicar: (a) => aplicar(d, reemplazar(d.horas, h.id, [...sinSesion(h, dato.ses!, ctx.periodos), { dia: o.dia, ini: c.ses.ini, fin: c.ses.fin }], s, a), msg, a) });
     } else {
       const nom = ctx.tipo(dato.tipo).nombre;
-      const msg = nom + ' para ' + corto(d.nombre) + ' el ' + destino + '.';
+      const msg = nom + ' para ' + ctx.corto(d.id) + ' el ' + destino + '.';
       preguntar({ que: 'Pones a ' + d.nombre + ' de ' + nom.toLowerCase() + ' el ' + destino + '.',
         aplicar: (a) => aplicar(d, anadir(d.horas, { tipo: dato.tipo, dia: o.dia, ini: c.ses.ini, fin: c.ses.fin }, s, a), msg, a) });
     }
@@ -91,7 +91,7 @@ export function Semana({ w }: { w: number }) {
     for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
       const a = bs[i], b = bs[j];
       if (a.dia === b.dia && (a.horaId || b.horaId) && chocan(a.ini, a.fin, b.ini, b.fin))
-        revisar.push({ t: corto(d.nombre) + ': ' + a.titulo + ' y ' + b.titulo + ' a la vez (' + DIAS[a.dia].toLowerCase() + ' ' + hm(a.ini) + ')', ir: () => ir('docentes', { docente: d.id }), txt: 'Ver' });
+        revisar.push({ t: ctx.corto(d.id) + ': ' + a.titulo + ' y ' + b.titulo + ' a la vez (' + DIAS[a.dia].toLowerCase() + ' ' + hm(a.ini) + ')', ir: () => ir('docentes', { docente: d.id }), txt: 'Ver' });
     }
   }
   const cortas = q.flat().filter((c) => s.lectivos[c.dia] && c.guardias.length < minG).length;
@@ -102,8 +102,8 @@ export function Semana({ w }: { w: number }) {
     <>
       <div class="hdr">
         <div>
-          <span class="mut sm">{rango(s.lunes, s.viernes)}</span>
-          <h1 class="ttl">{s.sinClase ? 'Semana sin clase' : 'Semana ' + (w + 1) + ' de ' + ctx.cal.semanas.length}</h1>
+          <span class="mut sm">{cuando(w, ctx.cal.actual())}{s.sinClase ? ' · sin clase' : ''}</span>
+          <h1 class="ttl">{rango(s.lunes, s.viernes)}</h1>
         </div>
         <div class="bar-h">
           <NavSemana w={w} />
@@ -111,7 +111,7 @@ export function Semana({ w }: { w: number }) {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(240px,300px)', gap: '18px', alignItems: 'start' }}>
+      <div class="sem">
         <section class="panel" style={{ padding: '16px' }} aria-label="Guardias de la noche">
           <div class="hdr" style={{ marginBottom: '12px', alignItems: 'center' }}>
             <h2 class="sub">Guardias de la noche</h2>
@@ -147,7 +147,7 @@ export function Semana({ w }: { w: number }) {
                               style={p.tipo !== 'gua' && p.tipo !== 'oc' ? { background: ctx.tipo(p.tipo).color } : undefined}
                               title={p.docente.nombre + ' · ' + ctx.tipo(p.tipo).nombre + (p.hora.solo ? ' · solo esta semana' : '')}
                               onPointerDown={(e) => empezar(e, dato, soltar)}>
-                              {corto(p.docente.nombre)}
+                              <span class="pn">{ctx.corto(p.docente.id)}</span>
                               <button class="px" aria-label={'Quitar a ' + p.docente.nombre} onClick={() => quitar(dato)}><Icono n="x" t={11} /></button>
                             </span>
                           );
@@ -168,14 +168,14 @@ export function Semana({ w }: { w: number }) {
           </p>
         </section>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <div class="lado">
           <section class="panel" style={{ padding: '14px 16px' }} aria-label="Por completar">
             <h2 class="sub" style={{ marginBottom: '4px' }}>Por completar</h2>
             <p class="mut sm" style={{ margin: '0 0 10px' }}>No llegan a su mínimo esta semana. Arrástralos a una sesión.</p>
             {faltan.length ? faltan.map(({ d, t }) => (
               <span key={d.id} class="need" role="button" tabIndex={0} onPointerDown={(e) => empezar(e, { docente: d.id, tipo: guaId }, soltar)}
                 onDblClick={() => ir('docentes', { docente: d.id })}>
-                <span class="dot" style={{ background: 'var(--warn)' }} />{corto(d.nombre)}<span class="h">−{fmtH(d.minimo - t)} h</span>
+                <span class="dot" style={{ background: 'var(--warn)' }} />{ctx.corto(d.id)}<span class="h">−{fmtH(d.minimo - t)} h</span>
               </span>
             )) : <p class="sm" style={{ margin: 0, color: 'var(--ok)' }}>Todos llegan a su mínimo.</p>}
           </section>

@@ -22,6 +22,7 @@ let SUBIDOS: Subido[] = [];
 let ERRORES: string[] = [];
 let LECTURAS: Lectura[] = [];
 let PASO: 1 | 2 | null = null;
+let ORIGEN: number | null = null; // semana de la que son los partes subidos
 let ELECCION = new Map<string, boolean>();
 const DECISIONES = new Map<string, boolean>();
 
@@ -43,6 +44,7 @@ export function Parte({ w }: { w: number }) {
   const [encima, setEncima] = useState(false);
   const [lecturas, setLecturas] = useState<Lectura[]>(LECTURAS);
   const [paso, setPasoE] = useState<1 | 2 | null>(PASO);
+  const [origen, setOrigen] = useState<number | null>(ORIGEN);
   const setPaso = (p: 1 | 2) => { PASO = p; setPasoE(p); };
   // Lo que dicen los partes comparado con la app (se rehace al aprobar)
   const rev = useMemo(() => (lecturas.length ? revisar(lecturas, E.datos!) : null), [lecturas, E.datos]);
@@ -91,14 +93,11 @@ export function Parte({ w }: { w: number }) {
     if (!quedan.length) { setCargando(false); return; }
     // Si los partes son de la semana elegida, lo normal es preparar la siguiente
     const ws = new Set(fechas.map((f) => ctx.cal.semanaDe(f)));
-    if (ws.size === 1) {
-      const de = [...ws][0];
-      if (de === w && w < ctx.cal.semanas.length - 1) {
-        setUI({ w: w + 1 });
-        const sig = ctx.semana(w + 1);
-        decir('Tus partes son de la semana del ' + rango(s.lunes, s.viernes) + '. Preparo los de la siguiente, del ' + rango(sig.lunes, sig.viernes) + '.');
-      } else decir('');
-    }
+    const de = ws.size === 1 ? [...ws][0] : null;
+    ORIGEN = de != null && de >= 0 ? de : null;
+    setOrigen(ORIGEN);
+    decir('');
+    if (de === w && w < ctx.cal.semanas.length - 1) setUI({ w: w + 1 });
   }
 
   function elegir() {
@@ -158,6 +157,7 @@ export function Parte({ w }: { w: number }) {
   }
 
   const dia = dias?.[Math.min(sel, dias.length - 1)];
+  const de = origen != null && origen !== w && origen < ctx.cal.semanas.length ? ctx.semana(origen) : null;
   const pendientes = rev?.propuestas.length || 0;
   const pasoVer = paso ?? (pendientes ? 1 : 2);
   const total = dias?.reduce((n, d) => n + d.plan.cambios.filter((c) => c.tipo !== 'fecha').length, 0) ?? 0;
@@ -167,7 +167,7 @@ export function Parte({ w }: { w: number }) {
       {cab}
       <div class="bar-h" {...soltar}>
         <span class="sm" style={{ marginRight: 'auto' }}>
-          {subidos.length} {subidos.length === 1 ? 'parte' : 'partes'} → semana del <b style={{ color: 'var(--hi)' }}>{rango(s.lunes, s.viernes)}</b>
+          {subidos.length} {subidos.length === 1 ? 'parte' : 'partes'}{de && <> del {rango(de.lunes, de.viernes)}</>} → semana del <b style={{ color: 'var(--hi)' }}>{rango(s.lunes, s.viernes)}</b>
           {dias && <span class="mut"> · {total === 0 ? 'solo cambia la fecha' : total + (total === 1 ? ' celda cambia' : ' celdas cambian')}</span>}
         </span>
         <button class="btn" onClick={elegir} disabled={cargando}>Subir otros partes</button>

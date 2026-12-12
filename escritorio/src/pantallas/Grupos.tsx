@@ -7,7 +7,7 @@ import { addDays, dow, fCorta, hoyISO, MESES, rango } from '../lib/curso.ts';
 import { cambiar, deshacer, useEstado } from '../lib/datos.ts';
 import { sePisan } from '../lib/calculo.ts';
 import { DIAS, DIAS_C, hm } from '../lib/horario.ts';
-import { FRANJAS_NOCHE, NOMBRE_TURNO, corto, diasModulo, nuevoId, turnoGrupo, type Franja, type Grupo, type Modulo } from '../lib/modelo.ts';
+import { FRANJAS_NOCHE, NOMBRE_TURNO, diasModulo, nuevoId, turnoGrupo, type Franja, type Grupo, type Modulo } from '../lib/modelo.ts';
 import { aulasLibres } from './Aulas.tsx';
 import { decir, setUI, useUI } from '../ui.ts';
 
@@ -88,7 +88,7 @@ export function Grupos({ w }: { w: number }) {
 
   const prev = arr ? donde(arr.x, arr.dato) : null;
   const modSel = sel ? sel.nuevo || g.modulos.find((m) => m.id === sel.mid) : null;
-  const nombres = (m: Modulo) => m.docentes.map((id) => corto(ctx.docente(id)?.nombre || '?')).join(' y ') || 'sin docente';
+  const nombres = (m: Modulo) => m.docentes.map((id) => ctx.corto(id)).join(' y ') || 'sin docente';
   // Los módulos que no van todos los días del grupo dicen cuáles
   const diasTxt = (m: Modulo) => (m.dias?.length && m.dias.join() !== g.dias.join() ? m.dias.map((d) => DIAS_C[d]).join(', ') + ' · ' : '');
   // En una franja, los módulos de días distintos que coinciden en fechas van en carriles
@@ -228,7 +228,7 @@ function SemanaGrupo({ g, w, elegir }: { g: Grupo; w: number; elegir: (m: Modulo
                   title={m ? m.codigo + ' · ' + (m.docentes.map((id) => ctx.docente(id)?.nombre || '?').join(' y ') || 'sin docente') : undefined}>
                   {!lect ? <span class="mut">{ctx.cal.motivo(dia) || 'Sin clase'}</span>
                     : m ? <><b>{m.codigo}</b>{m.desde === dia && <span class="tag">empieza</span>}<br />
-                      {g.delCentro && <span class="sm">{m.docentes.map((id) => corto(ctx.docente(id)?.nombre || '?')).join(' y ')}<br /></span>}
+                      {g.delCentro && <span class="sm">{m.docentes.map((id) => ctx.corto(id)).join(' y ')}<br /></span>}
                       <span class={m.aula ? 'mut' : ''} style={m.aula ? undefined : { color: 'var(--warn)' }}>{m.aula || 'sin aula'}</span></>
                     : <span class="mut">—</span>}
                 </div>
